@@ -18,7 +18,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "deliverables" / "source" / "MOVA_Source.zip"
 PREFIX = "MOVA/"
-EXCLUDE = [":(exclude)deliverables", ":(exclude).claude"]
+# Development working notes stay in the repository, not in the submission (brief section 9).
+EXCLUDE = [":(exclude)deliverables", ":(exclude).claude", ":(exclude)MOVA_PROJECT_BRIEF.md",
+           ":(exclude)AGENTS.md", ":(exclude)CLAUDE.md", ":(exclude)docs/project_state"]
 FORBIDDEN_PATHS = re.compile(r"(^|/)(\.venv|venv|__pycache__|\.pytest_cache|runtime|logs|models)(/|$)|"
                              r"\.(gguf|safetensors|bin|pyc|log|env|key|pem)$", re.I)
 MACHINE_PATH = re.compile(r"[A-Za-z]:\\\\?Users\\\\?[^\\\s\"']+|/home/[a-z]+/|/Users/[A-Za-z]+/")

@@ -72,7 +72,8 @@ Step by step from a fresh copy (e.g. the extracted `MOVA_Source.zip`):
 2. `ollama pull qwen3:4b-instruct`
 3. In the extracted `MOVA` folder: `.\scripts\setup_windows.ps1` (creates `.venv`, installs the
    pinned dependencies, checks Ollama and the model).
-4. `.un_mova.bat` and open <http://127.0.0.1:8765>. The first answer can take longer while the
+4. `.
+un_mova.bat` and open <http://127.0.0.1:8765>. The first answer can take longer while the
    model loads; later answers take about 2–25 s (multi-turn replanning up to about 50 s).
 5. `.\stop_mova.bat` (or Ctrl+C) to stop.
 
@@ -138,3 +139,4 @@ docs/        architecture, decisions, test plan, project state, test results
 ## For coding agents
 
 Read `AGENTS.md` (shared instructions) and `docs/project_state/RESUME.md` before making changes.
+These development notes are in the Git repository only, not in the submitted source ZIP.
