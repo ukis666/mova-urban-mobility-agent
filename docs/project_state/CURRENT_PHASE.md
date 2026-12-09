@@ -1,10 +1,11 @@
 # Current Phase
 
-**Approved scope:** Phase 0 and Phase 1 only. Phase 2 requires explicit user approval.
+**Approved scope so far:** Phase 0 and Phase 1 only.
 
-**Active phase:** Phase 1 — Local LLM + MCP vertical slice.
+**Status:** Phase 0 PASS · Phase 1 PASS — **stopped. Waiting for explicit user approval to start
+Phase 2** (city graph and interactive map). Do not start Phase 2 without that approval.
 
-## Phase 1 acceptance criteria (user + brief)
+## Phase 1 acceptance criteria (user + brief) — all PASS (see PROJECT_STATE.md for evidence)
 
 1. Qwen3-4B running locally.
 2. A real student-developed MCP Server.
@@ -19,8 +20,8 @@
 11. A visible, separate MCP execution trace.
 12. Thinking output completely hidden.
 
-Required tests: a multi-tool request, a no-tool request, an invalid or ambiguous request — with
-the real Qwen3-4B model (no mocked model responses for acceptance).
+## Next phase (pending approval): Phase 2 — City graph and interactive map
 
-Out of scope for Phase 1: full city (Phase 2), clock/seeded traffic (Phase 3), full multimodal
-timetables (Phase 4).
+Stable irregular road graph (~100–150 nodes, ~20 POIs, configurable home), named roads,
+intersections, connectors, graph validation, deterministic Dijkstra/A*, interactive map.
+Pass: valid routes are calculated and displayed; connectivity checks pass.

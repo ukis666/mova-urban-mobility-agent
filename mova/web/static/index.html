@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MOVA — Urban Mobility Agent</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">MOVA</span>
+      <span class="tagline">MCP-based urban mobility agent · local Qwen3-4B</span>
+    </div>
+    <div class="sim" id="sim-info" aria-live="polite">
+      <div class="sim-item"><span class="k">Simulation</span><span class="v" id="sim-time">—</span></div>
+      <div class="sim-item"><span class="k">Scenario</span><span class="v" id="sim-scenario">—</span></div>
+      <div class="sim-item"><span class="k">Seed</span><span class="v" id="sim-seed">—</span></div>
+      <div class="sim-item muted" title="Clock controls and seeded scenarios are scheduled for Phase 3">Clock controls: Phase 3</div>
+    </div>
+    <div class="health" id="health"><span class="dot"></span><span id="health-text">Checking…</span></div>
+  </header>
+
+  <main class="layout">
+    <section class="left">
+      <div class="card map-card">
+        <div class="card-head">
+          <h2>City map <span class="badge">simulated</span></h2>
+          <div class="legend">
+            <span><i class="sw light"></i>Light</span>
+            <span><i class="sw moderate"></i>Moderate</span>
+            <span><i class="sw heavy"></i>Heavy traffic</span>
+            <span><i class="sw metro"></i>Metro M1</span>
+            <span><i class="sw route"></i>Selected route</span>
+          </div>
+        </div>
+        <div class="map-wrap">
+          <svg id="map" role="img" aria-label="Map of the simulated city"></svg>
+          <div class="map-hint">Scroll to zoom · drag to pan · double-click to reset</div>
+        </div>
+      </div>
+      <div class="card routes-card">
+        <div class="card-head"><h2>Route comparison</h2><span class="sub" id="routes-sub">Ask MOVA for a route to compare options.</span></div>
+        <div class="table-wrap">
+          <table id="routes-table">
+            <thead><tr><th>Option</th><th>Time</th><th>Arrive</th><th>Fare</th><th>Walk</th><th>Transfers</th><th>Traffic</th><th>Constraints</th></tr></thead>
+            <tbody><tr class="empty"><td colspan="8">No routes yet.</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="right">
+      <div class="card chat-card">
+        <div class="card-head">
+          <h2>Assistant</h2>
+          <button class="ghost" id="reset-btn" title="Start a new conversation">New chat</button>
+        </div>
+        <div class="messages" id="messages">
+          <div class="msg assistant intro">Hello, I am MOVA. Ask me about routes, fares or traffic in the simulated city. I can answer in English or Turkish.</div>
+        </div>
+        <div class="chips" id="chips">
+          <button class="chip">Find a route from my home to the university. Compare the cheapest and fastest options.</button>
+          <button class="chip">Explain what a public-transport transfer means.</button>
+          <button class="chip">Plan a trip from home to the station.</button>
+          <button class="chip">How busy is ASD Avenue right now?</button>
+        </div>
+        <form class="composer" id="composer">
+          <textarea id="input" rows="2" placeholder="Describe your journey…" maxlength="2000"></textarea>
+          <button type="submit" id="send-btn">Send</button>
+        </form>
+      </div>
+      <div class="card trace-card">
+        <div class="card-head">
+          <h2>MCP execution trace</h2>
+          <span class="sub">Protocol calls only — not model reasoning</span>
+        </div>
+        <ol class="trace" id="trace"><li class="empty">No tool calls yet.</li></ol>
+        <div class="trace-stats" id="trace-stats"></div>
+      </div>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>

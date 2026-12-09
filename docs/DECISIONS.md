@@ -82,3 +82,33 @@ Decision:
   returns a structured "duplicate_call" observation instead.
 - Conversation memory: user messages and final assistant answers per browser session (tool
   observations are not replayed into later turns in Phase 1).
+
+## D-009 — Dashboard scope in Phase 1 (2026-12-09)
+- One page: SVG map + route comparison (left), chat + MCP trace (right), header with simulation
+  day/time, scenario ID and seed, and Ollama/MCP health.
+- Play/pause, time advance and **Generate New Scenario** are not shown as working controls in
+  Phase 1 (the header says "Clock controls: Phase 3") rather than adding non-functional buttons.
+- The route table and map highlight are filled from the structured result of the agent's own
+  `calculate_route_options` MCP call (taken from the trace), so the UI does not bypass the agent.
+- Map geometry/context come from MCP resources (`mova://city/map`, `mova://simulation/context`).
+
+## D-010 — Acceptance-run hygiene (2026-12-09)
+- `scripts/phase1_acceptance.py` asserts that no `thinking` *key* and no `<think>` markers exist in
+  the saved report. (The first version searched for the string `"thinking"` and falsely tripped on
+  the model capability list `["completion","tools","thinking"]`; that run passed 7/7 scenarios but
+  saved nothing. The guard was corrected to check keys and the suite was re-run.)
+- Observed: the thinking model occasionally returns empty content with no tool call (e.g. P1-S6,
+  run 1). The loop's one-time "final answer" nudge recovered it; this costs latency.
+
+## D-011 — Commit attribution policy (2026-12-09, user instruction)
+- Automatic attribution disabled for this repository in `.claude/settings.json`:
+  `attribution.commit = ""`, `attribution.pr = ""`, `attribution.sessionUrl = false`. User-level
+  settings were left unchanged. Codex follows the same rule via `AGENTS.md` §7.
+- Commits use concise conventional messages with no `Co-Authored-By` trailer or promotional footer.
+  No AI branding in the app, README, report or slides. Required third-party licenses and any
+  course-mandated academic disclosure of AI-tool use are kept.
+- Existing history: Phase 0 commit `74eef1c` (already pushed to the public `origin/main`) contains
+  a `Co-Authored-By` trailer. It is left unchanged because removing it requires rewriting
+  published history and a force-push, which the project rules forbid without explicit approval.
+  Safe correction procedure, if the user approves it, is documented in
+  `docs/project_state/RESUME.md` ("Optional: attribution correction").

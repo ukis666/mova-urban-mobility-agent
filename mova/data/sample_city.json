@@ -1,0 +1,120 @@
+{
+  "meta": {
+    "name": "Phase 1 sample city (fictional)",
+    "description": "Tiny deterministic network for the Phase 1 vertical slice. All values are simulated.",
+    "units": {"coordinates": "metres", "length": "metres", "fare": "simulated credits"},
+    "length_factor": 1.12
+  },
+  "simulation": {
+    "scenario_id": "phase1-static",
+    "seed": 452,
+    "day": "Monday",
+    "day_type": "weekday",
+    "time": "08:15",
+    "traffic_model": "Phase 1 static traffic snapshot (time-dependent seeded traffic arrives in Phase 3)"
+  },
+  "nodes": [
+    {"id": "home",       "name": "Maple Residences", "x": 200,  "y": 1700, "district": "Maple"},
+    {"id": "maple_jct",  "name": "Maple Junction",   "x": 650,  "y": 1450, "district": "Maple"},
+    {"id": "old_bridge", "name": "Old Bridge",       "x": 1050, "y": 1550, "district": "Riverside"},
+    {"id": "terminal",   "name": "Bus Terminal",     "x": 500,  "y": 900,  "district": "Westgate"},
+    {"id": "market",     "name": "Market Square",    "x": 1150, "y": 1000, "district": "Old Town"},
+    {"id": "central",    "name": "Central Square",   "x": 1650, "y": 1150, "district": "Centre"},
+    {"id": "park",       "name": "Riverside Park",   "x": 1500, "y": 1900, "district": "Riverside"},
+    {"id": "hospital",   "name": "City Hospital",    "x": 2250, "y": 1500, "district": "Eastfield"},
+    {"id": "mall",       "name": "Harbor Mall",      "x": 2050, "y": 700,  "district": "Harbor"},
+    {"id": "tech",       "name": "Tech Park",        "x": 2700, "y": 900,  "district": "Harbor"},
+    {"id": "univ_gate",  "name": "University Gate",  "x": 2800, "y": 1450, "district": "Campus"},
+    {"id": "university", "name": "Northgate University", "x": 3100, "y": 1250, "district": "Campus"}
+  ],
+  "roads": [
+    {"id": "r01", "name": "Maple Avenue",      "class": "avenue",    "from": "home",       "to": "maple_jct"},
+    {"id": "r02", "name": "Bridge Road",       "class": "street",    "from": "maple_jct",  "to": "old_bridge"},
+    {"id": "r03", "name": "Terminal Way",      "class": "street",    "from": "maple_jct",  "to": "terminal"},
+    {"id": "r04", "name": "Market Street",     "class": "street",    "from": "terminal",   "to": "market"},
+    {"id": "r05", "name": "River Avenue",      "class": "avenue",    "from": "old_bridge", "to": "central"},
+    {"id": "r06", "name": "Market Street",     "class": "street",    "from": "market",     "to": "central"},
+    {"id": "r07", "name": "Park Lane",         "class": "side",      "from": "old_bridge", "to": "park"},
+    {"id": "r08", "name": "Garden Road",       "class": "side",      "from": "park",       "to": "hospital"},
+    {"id": "r09", "name": "ASD Avenue",        "class": "avenue",    "from": "central",    "to": "hospital"},
+    {"id": "r10", "name": "Harbor Boulevard",  "class": "avenue",    "from": "central",    "to": "mall"},
+    {"id": "r11", "name": "Harbor Boulevard",  "class": "avenue",    "from": "mall",       "to": "tech"},
+    {"id": "r12", "name": "ASD Avenue",        "class": "avenue",    "from": "hospital",   "to": "univ_gate"},
+    {"id": "r13", "name": "Campus Road",       "class": "street",    "from": "tech",       "to": "university"},
+    {"id": "r14", "name": "Campus Walk",       "class": "connector", "from": "univ_gate",  "to": "university"}
+  ],
+  "speeds_m_per_min": {
+    "walk": 80,
+    "car": {"avenue": 700, "street": 500, "side": 400, "connector": 300},
+    "bus_factor_of_car": 0.75,
+    "metro": 650
+  },
+  "traffic_snapshot": {
+    "_comment": "Travel-time multipliers for road vehicles (car, bus). 1.0 = free flow. Fictional.",
+    "default": 1.05,
+    "by_road_name": {
+      "ASD Avenue": 1.6,
+      "River Avenue": 1.3,
+      "Maple Avenue": 1.25,
+      "Harbor Boulevard": 1.2,
+      "Market Street": 1.1,
+      "Bridge Road": 1.1,
+      "Campus Road": 1.05,
+      "Campus Walk": 1.0,
+      "Park Lane": 1.0,
+      "Garden Road": 1.0,
+      "Terminal Way": 1.05
+    }
+  },
+  "transit_lines": [
+    {
+      "id": "B1", "name": "Bus 1 (Maple - University Gate)", "mode": "bus",
+      "headway_min": 10, "fare_credits": 2.5, "dwell_min": 0.5,
+      "stops": ["home", "maple_jct", "old_bridge", "central", "hospital", "univ_gate"]
+    },
+    {
+      "id": "B2", "name": "Bus 2 (Terminal - University)", "mode": "bus",
+      "headway_min": 12, "fare_credits": 2.5, "dwell_min": 0.5,
+      "stops": ["terminal", "market", "central", "mall", "tech", "university"]
+    },
+    {
+      "id": "M1", "name": "Metro Line M1", "mode": "metro",
+      "headway_min": 6, "fare_credits": 4.0, "dwell_min": 0.5,
+      "stops": ["maple_jct", "central", "university"]
+    }
+  ],
+  "car": {
+    "fuel_credits_per_km": 0.3,
+    "parking_credits": {"university": 5.0, "central": 6.0, "hospital": 4.0, "mall": 0.0, "home": 0.0, "default": 2.0}
+  },
+  "locations": [
+    {"id": "loc_home", "node": "home", "name": "Home (Maple Residences)", "kind": "home",
+     "aliases": ["home", "my home", "house", "my house", "maple residences", "ev", "evim", "eve", "evden"]},
+    {"id": "loc_university", "node": "university", "name": "Northgate University", "kind": "university",
+     "aliases": ["university", "the university", "uni", "campus", "northgate", "northgate university", "universite", "universiteye", "universiteden", "okul", "kampus"]},
+    {"id": "loc_university_gate", "node": "univ_gate", "name": "University Gate", "kind": "landmark",
+     "aliases": ["university gate", "campus gate", "universite kapisi"]},
+    {"id": "loc_hospital", "node": "hospital", "name": "City Hospital", "kind": "hospital",
+     "aliases": ["hospital", "city hospital", "hastane", "hastaneye"]},
+    {"id": "loc_city_centre", "node": "central", "name": "Central Square (City Centre)", "kind": "city_centre",
+     "aliases": ["city centre", "city center", "centre", "center", "downtown", "central square", "merkez", "sehir merkezi", "kent merkezi"]},
+    {"id": "loc_market", "node": "market", "name": "Market Square", "kind": "landmark",
+     "aliases": ["market", "market square", "market street", "pazar", "carsi"]},
+    {"id": "loc_mall", "node": "mall", "name": "Harbor Mall", "kind": "shopping_centre",
+     "aliases": ["mall", "harbor mall", "shopping centre", "shopping center", "avm", "alisveris merkezi"]},
+    {"id": "loc_park", "node": "park", "name": "Riverside Park", "kind": "park",
+     "aliases": ["park", "riverside park"]},
+    {"id": "loc_tech_park", "node": "tech", "name": "Tech Park (workplace district)", "kind": "workplace",
+     "aliases": ["tech park", "work", "office", "workplace", "my office", "is yeri", "ofis"]},
+    {"id": "loc_bus_terminal", "node": "terminal", "name": "Bus Terminal", "kind": "bus_terminal",
+     "aliases": ["bus terminal", "terminal", "otogar", "bus station"]},
+    {"id": "loc_old_bridge", "node": "old_bridge", "name": "Old Bridge", "kind": "landmark",
+     "aliases": ["old bridge", "bridge", "eski kopru", "kopru"]},
+    {"id": "loc_maple_station", "node": "maple_jct", "name": "Maple Station (Metro M1)", "kind": "metro_station",
+     "aliases": ["maple station", "maple junction", "station", "metro station", "istasyon", "metro istasyonu"]},
+    {"id": "loc_central_station", "node": "central", "name": "Central Station (Metro M1)", "kind": "metro_station",
+     "aliases": ["central station", "station", "metro station", "istasyon", "metro istasyonu"]},
+    {"id": "loc_university_station", "node": "university", "name": "University Station (Metro M1)", "kind": "metro_station",
+     "aliases": ["university station", "station", "metro station", "istasyon", "metro istasyonu"]}
+  ]
+}
