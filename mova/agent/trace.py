@@ -15,7 +15,7 @@ def redact(args: dict[str, Any]) -> dict[str, Any]:
 @dataclass
 class TraceEvent:
     step: int
-    kind: str                       # "discovery" | "tool_call"
+    kind: str                       # "discovery" | "tool_call" | "validation" (answer check, not MCP)
     tool: str | None = None
     arguments: dict[str, Any] = field(default_factory=dict)
     status: str = "ok"              # "ok" | "error" | "rejected"

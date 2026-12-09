@@ -130,3 +130,106 @@ def test_grounding_what_if_departure():
     assert ungrounded_constraints({"departure_time": "17:30"}, ["Route home to uni"]) == ["departure_time=17:30"]
     assert ungrounded_constraints({"departure_day": "Saturday"}, ["Cumartesi günü evden stadyuma"]) == []
     assert ungrounded_constraints({"departure_day": "Friday"}, ["Route home to uni"]) == ["departure_day=Friday"]
+
+
+def test_answer_check_flags_only_unsupported_values():
+    from mova.agent.answer_check import unsupported_values
+    evidence = ['{"total_time_min": 20.04, "arrival_time": "08:35", "fare_credits": 3.75, "walking_distance_m": 6471}',
+                "I only have 2.5 credits."]
+    good = "Bus 1 + Metro: 20.0 min (arrive 08:35), 3.75 simulated credits; walking 6.5 km. Budget 2.5 credits."
+    assert unsupported_values(good, evidence) == []
+    assert unsupported_values("About 20 minutes and 3.8 cr.", evidence) == []          # usual roundings
+    assert unsupported_values("25 dakika, 18:30'da varış, 12 simülasyon kredi", evidence) == \
+        ["18:30", "25 dakika", "12 kredi"]
+
+
+@with_mcp
+async def test_unsupported_answer_gets_one_correction(mcp):
+    llm = ScriptedLLM([
+        LLMResponse(content="The metro takes 25 min and costs 12 credits."),     # invented numbers
+        LLMResponse(content="", tool_calls=[LLMToolCall("calculate_route_options",
+                                                        {"origin_id": "loc_home", "destination_id": "loc_university"})]),
+        LLMResponse(content="Take the metro."),
+    ])
+    r = await MovaAgent(llm, mcp).run("route home to uni")
+    checks = [e for e in r.trace if e["kind"] == "validation"]
+    assert [c["status"] for c in checks] == ["rejected", "ok"]
+    assert r.reply == "Take the metro." and r.tool_calls == 1 and not r.grounding_warnings
+    assert "not sent" in llm.seen_messages[1][-1]["content"]
+
+
+@with_mcp
+async def test_preference_variant_counts_as_duplicate(mcp):
+    args = {"origin_id": "loc_home", "destination_id": "loc_university"}
+    llm = ScriptedLLM([
+        LLMResponse(content="", tool_calls=[LLMToolCall("calculate_route_options", {**args, "preference": "cheapest"})]),
+        LLMResponse(content="", tool_calls=[LLMToolCall("calculate_route_options", {**args, "preference": "fastest"})]),
+        LLMResponse(content="done"),
+    ])
+    r = await MovaAgent(llm, mcp).run("cheapest and fastest route home to uni")
+    assert r.tool_calls == 1
+    assert [e["status"] for e in r.trace if e["kind"] == "tool_call"] == ["ok", "rejected"]
+
+
+def test_departure_time_needs_a_stated_departure_not_a_deadline():
+    from mova.agent.grounding import ungrounded_constraints as ug
+    deadline = ["I want to reach the university by 08:40 with at most 4 credits."]
+    assert ug({"departure_time": "08:00"}, deadline) == ["departure_time=08:00"]
+    assert ug({"departure_time": "08:40", "arrive_by": "08:40"}, deadline) == ["departure_time=08:40"]
+    assert ug({"departure_time": "18:00"}, ["If I drive at 18:00 instead, how long?"]) == []
+    assert ug({"departure_time": "18:30"}, ["Leaving at 6:30 pm, which route?"]) == []
+    assert ug({"departure_time": "18:00"}, ["Saat 18:00'de çıkarsam ne kadar sürer?"]) == []
+    assert ug({"departure_time": "09:00"}, ["I must be there before 9 am."]) == ["departure_time=09:00"]
+
+
+@with_mcp
+async def test_unstated_arguments_are_dropped_and_call_executed(mcp):
+    args = {"origin_id": "loc_home", "destination_id": "loc_university"}
+    llm = ScriptedLLM([
+        LLMResponse(content="", tool_calls=[LLMToolCall("calculate_route_options", {**args, "max_fare_credits": 10})]),
+        LLMResponse(content="", tool_calls=[LLMToolCall("calculate_route_options", {**args, "max_fare_credits": 10})]),
+        LLMResponse(content="done"),
+    ])
+    r = await MovaAgent(llm, mcp).run("route home to uni")
+    calls = [e for e in r.trace if e["kind"] == "tool_call"]
+    assert calls[0]["status"] == "ok" and "max_fare_credits" not in calls[0]["arguments"]
+    assert calls[0]["summary"].startswith("executed without unstated arguments max_fare_credits=10")
+    assert calls[1]["status"] == "rejected" and r.tool_calls == 1               # repeat = duplicate
+    tool_msg = [m for m in llm.seen_messages[1] if m["role"] == "tool"][-1]["content"]
+    assert "dropped_unstated_arguments" in tool_msg
+
+
+def test_answer_check_accepts_unit_and_locale_formats():
+    from mova.agent.answer_check import unsupported_values
+    ev = ['{"walking_distance_m": 6471}']
+    assert unsupported_values("Walking 6.471 km, i.e. 6471 m.", ev) == []
+    assert unsupported_values("Yürüyüş mesafesi: 6.471 metre", ev) == []
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("I want to reach the university from home by 08:40 with at most 4 credits.", {"arrive_by": "08:40", "max_fare_credits": 4.0}),
+    ("I only have 2.5 credits. How can I get there?", {"max_fare_credits": 2.5}),
+    ("Walk at most 500 m and no transfers please", {"max_walking_m": 500.0, "max_transfers": 0}),
+    ("En fazla 3 kredi harcayarak 9:30'a kadar hastaneye nasıl giderim?", {"max_fare_credits": 3.0, "arrive_by": "09:30"}),
+    ("Aktarmasız, en fazla 1 km yürüyerek", {"max_transfers": 0, "max_walking_m": 1000.0}),
+    ("How much does the metro cost?", {}),
+    ("Is the car more than 4 credits?", {}),
+])
+def test_stated_constraints_extraction(text, expected):
+    from mova.agent.grounding import stated_constraints
+    assert stated_constraints(text) == expected
+
+
+@with_mcp
+async def test_missing_stated_constraint_is_added(mcp):
+    llm = ScriptedLLM([
+        LLMResponse(content="", tool_calls=[LLMToolCall("calculate_route_options",
+                                                        {"origin_id": "loc_home", "destination_id": "loc_university"})]),
+        LLMResponse(content="done"),
+    ])
+    r = await MovaAgent(llm, mcp).run("Home to the university with at most 4 credits?")
+    call = [e for e in r.trace if e["kind"] == "tool_call"][0]
+    assert call["arguments"]["max_fare_credits"] == 4.0
+    assert "added stated constraints max_fare_credits=4.0" in call["summary"]
+    car = next(o for o in r.routes["options"] if o["modes"] == ["car"])
+    assert car["satisfies_all_constraints"] is False

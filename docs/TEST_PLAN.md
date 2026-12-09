@@ -70,7 +70,26 @@ Real-model regression (`scripts/phase1_acceptance.py`, Test Mode) adds **P3-S1**
 departure at 18:00: tool called with `departure_time`, result tagged what-if, answer quotes the
 car time) and **P3-S2** (current ASD Avenue traffic level).
 
-## 5. Phase 4–6 tests (planned; brief §10 and addendum §13.6)
+## 5. Phase 4 tests (economics and consistency) — `tests/test_economics.py`
 
-Budget/deadline validation, transport economics, follow-up context, tool argument validation,
-disruption-driven replanning, agent termination, clean-environment setup.
+| Area | Test |
+|---|---|
+| Car costs | components and formula; total = sum; monotonic in traffic delay and distance; same fixed road path at peak vs midday vs night (time, fuel, cost); access and parking time included |
+| Calibration | car dearer than the cheapest transit option for ≥ 90 % of pairs |
+| Transit | explicit transfer discount; headway by period; service hours; no transit at night |
+| Walking | free, no traffic, time = distance / speed |
+| Consistency | for 7 pairs × all options: fare = Σ legs = Σ breakdown, time = Σ legs, arrival time, transfers, walking, delay risk, connected legs |
+| Categories | fastest / cheapest / most reliable / least walking / cheapest motorised |
+| Brief Phase 4 pass | walk + bus + metro journey; bus cheaper but traffic-sensitive, metro dearer and predictable |
+| Constraints | checks match values; no-feasible-option report; preference best match; invalid preference |
+| Emergent changes | peak → rail; midday → car fastest but dearest; tight budget → bus; short trip → walk; night → car |
+| Agent guards | answer check (supported/unsupported, roundings, locale formats); correction loop; unstated args dropped and executed; stated constraints added; departure vs deadline times |
+
+Real-model regression adds **P4-S1** (2.5-credit budget → within-budget recommendation) and
+**P4-S2** (car cost explanation quoting the total and its components).
+
+## 6. Phase 5–6 tests (planned; brief §10 and addendum §13.6)
+
+Follow-up context and constraint memory across turns, structured answer validation,
+disruption-driven replanning (road closure, unavailable service), agent termination,
+UI/map/chat consistency, clean-environment setup.

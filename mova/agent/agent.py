@@ -12,8 +12,9 @@ import json
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from mova.agent.grounding import ungrounded_constraints
-from mova.agent.prompts import FINAL_ANSWER_NUDGE, SYSTEM_PROMPT
+from mova.agent.answer_check import unsupported_values
+from mova.agent.grounding import stated_constraints, ungrounded_constraints
+from mova.agent.prompts import ANSWER_CHECK_NUDGE, FINAL_ANSWER_NUDGE, SYSTEM_PROMPT
 from mova.agent.trace import TraceEvent, redact, summarize_result
 from mova.llm.ollama_client import LLMResponse, LLMUnavailableError, tool_specs_to_ollama
 from mova.mcp_client.client import ToolCallOutcome, ToolSpec
@@ -46,6 +47,7 @@ class AgentResult:
     reasoning_leaks_removed: int = 0              # times the sanitiser stripped leaked reasoning
     prompt_tokens: int = 0
     llm_metrics: list[dict] = field(default_factory=list)  # per-call token counts and timings
+    grounding_warnings: list[str] = field(default_factory=list)  # values still unverified after correction
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -54,6 +56,7 @@ class AgentResult:
             "discovered_tools": self.discovered_tools, "output_tokens": self.output_tokens,
             "llm_seconds": round(self.llm_seconds, 2), "reasoning_leaks_removed": self.reasoning_leaks_removed,
             "prompt_tokens": self.prompt_tokens, "llm_metrics": self.llm_metrics,
+            "grounding_warnings": self.grounding_warnings,
         }
 
 
@@ -66,6 +69,9 @@ def _leg_text(leg: dict) -> str:
         return f"{leg.get('line_name') or mode} {leg.get('from_name')} -> {leg.get('to_name')} ({leg.get('time_min')} min{wait})"
     via = leg.get("roads") or []
     via_txt = f" via {', '.join(via[:3])}" if via else ""
+    if mode == "car":
+        return (f"car {km} to {leg.get('to_name')}{via_txt} ({leg.get('time_min')} min incl. "
+                f"{leg.get('parking_access_min')} min parking access)")
     return f"{mode} {km} to {leg.get('to_name')}{via_txt} ({leg.get('time_min')} min)"
 
 
@@ -78,8 +84,9 @@ def compact_for_llm(tool: str, data: Any) -> Any:
     """
     if tool != "calculate_route_options" or not isinstance(data, dict) or "options" not in data:
         return data
-    keep = ("route_id", "label", "total_time_min", "arrival_time", "fare_credits", "walking_distance_m",
-            "transfers", "traffic_delay_min", "traffic_exposure", "reliability", "satisfies_all_constraints")
+    keep = ("route_id", "label", "total_time_min", "arrival_time", "fare_credits", "cost_breakdown",
+            "walking_distance_m", "transfers", "traffic_delay_min", "traffic_exposure", "delay_risk_min",
+            "reliability", "satisfies_all_constraints")
     options = []
     for opt in data["options"]:
         o = {k: opt.get(k) for k in keep if k in opt}
@@ -88,21 +95,22 @@ def compact_for_llm(tool: str, data: Any) -> Any:
         if violated:
             o["violated_constraints"] = violated
         o["legs"] = [_leg_text(leg) for leg in opt.get("legs", [])]
-        costs = {}
-        for leg in opt.get("legs", []):
-            for k, v in (leg.get("cost_breakdown") or {}).items():
-                costs[k] = round(costs.get(k, 0) + v, 2)
-        if costs:
-            o["cost_breakdown"] = costs
+        if not o.get("cost_breakdown"):
+            o.pop("cost_breakdown", None)
         options.append(o)
     by_id = {o["route_id"]: o for o in options}
     summary = data.get("summary") or {}
     highlights = {}
-    for key, label in (("fastest_route_id", "fastest"), ("cheapest_route_id", "cheapest"),
-                       ("fastest_valid_route_id", "fastest_meeting_all_constraints"),
-                       ("cheapest_valid_route_id", "cheapest_meeting_all_constraints"),
-                       ("least_traffic_exposure_route_id", "least_traffic_exposure"),
-                       ("fewest_transfers_route_id", "fewest_transfers")):
+    constrained = any(opt.get("constraints") for opt in data["options"])
+    pairs = [("fastest_route_id", "fastest"), ("cheapest_route_id", "cheapest"),
+             ("cheapest_motorised_route_id", "cheapest_motorised"),
+             ("cheapest_transit_route_id", "cheapest_public_transport"), ("most_reliable_route_id", "most_reliable"),
+             ("fewest_transfers_route_id", "fewest_transfers"), ("least_walking_route_id", "least_walking"),
+             ("best_match_route_id", "best_match_for_preference")]
+    if constrained:
+        pairs += [("fastest_valid_route_id", "fastest_meeting_all_constraints"),
+                  ("cheapest_valid_route_id", "cheapest_meeting_all_constraints")]
+    for key, label in pairs:
         o = by_id.get(summary.get(key))
         if o:
             highlights[label] = {k: o[k] for k in ("route_id", "label", "total_time_min", "arrival_time", "fare_credits")}
@@ -110,8 +118,16 @@ def compact_for_llm(tool: str, data: Any) -> Any:
     slim = {"ok": data.get("ok", True), "departure_time": data.get("simulation_time"),
             "traffic_period": scen.get("period"), "what_if": bool(scen.get("what_if")),
             "highlights": highlights, "options": options}
-    if data.get("notes"):
-        slim["notes"] = data["notes"]
+    if constrained:
+        slim["feasible_option_count"] = summary.get("feasible_option_count")
+    if data.get("added_stated_constraints"):
+        slim["added_stated_constraints"] = data["added_stated_constraints"]
+    if data.get("dropped_unstated_arguments"):
+        slim["dropped_unstated_arguments"] = data["dropped_unstated_arguments"]
+        slim["dropped_note"] = data.get("dropped_note")
+    notes = [n for n in data.get("notes", []) if n.startswith(("No option", "Walking cannot", "fare_credits is"))]
+    if notes:
+        slim["notes"] = notes
     return slim
 
 class MovaAgent:
@@ -143,8 +159,11 @@ class MovaAgent:
         messages.append({"role": "user", "content": user_text})
 
         user_texts = [m.get("content", "") for m in messages if m.get("role") == "user"]
+        # Evidence for the answer check: user messages, earlier answers, this turn's tool results.
+        evidence: list[str] = user_texts + [m.get("content", "") for m in history or [] if m.get("role") == "assistant"]
         seen: dict[str, int] = {}
         nudged = False
+        corrected = False
         final: str | None = None
         try:
             step = 0
@@ -153,6 +172,24 @@ class MovaAgent:
                 resp = await self._chat(result, messages, ollama_tools)
                 if not resp.tool_calls:
                     if resp.content:
+                        unsupported = unsupported_values(resp.content, evidence)
+                        if unsupported and not corrected and step < self.max_steps:
+                            # One bounded correction attempt (brief §13.6); tools stay available.
+                            corrected = True
+                            trace.append(TraceEvent(step, "validation", "answer_check", {}, "rejected", 0.0,
+                                                    f"answer not sent: values without a tool result: {', '.join(unsupported[:6])}",
+                                                    {"unsupported_values": unsupported}))
+                            messages.append({"role": "assistant", "content": resp.content})
+                            messages.append({"role": "user", "content": ANSWER_CHECK_NUDGE.format(values=", ".join(unsupported[:6]))})
+                            continue
+                        if unsupported:
+                            result.grounding_warnings = unsupported
+                            trace.append(TraceEvent(step, "validation", "answer_check", {}, "error", 0.0,
+                                                    f"answer still contains unverified values: {', '.join(unsupported[:6])}",
+                                                    {"unsupported_values": unsupported}))
+                        elif corrected:
+                            trace.append(TraceEvent(step, "validation", "answer_check", {}, "ok", 0.0,
+                                                    "corrected answer: all checked values come from tool results", None))
                         final = resp.content
                         break
                     if not nudged:  # empty answer (e.g. generation budget spent): ask once more
@@ -167,6 +204,7 @@ class MovaAgent:
                 for call in resp.tool_calls:
                     observation = await self._execute(step, call.name, call.arguments, tool_names, seen, trace, result,
                                                       user_texts)
+                    evidence.append(json.dumps(observation, ensure_ascii=False))
                     messages.append({"role": "tool", "tool_name": call.name,
                                      "content": json.dumps(compact_for_llm(call.name, observation), ensure_ascii=False,
                                                          separators=(",", ":"))})
@@ -213,28 +251,48 @@ class MovaAgent:
                                           "message": f"No tool named '{name}'. Available: {sorted(tool_names)}"}}
             trace.append(TraceEvent(step, "tool_call", name, redact(args), "rejected", 0.0, summarize_result(name, obs), obs))
             return obs
+        dropped: list[str] = []
+        added: list[str] = []
         if name == "calculate_route_options" and user_texts is not None:
-            invented = ungrounded_constraints(args, user_texts)
-            if invented:
-                obs = {"ok": False, "error": {
-                    "code": "ungrounded_constraint",
-                    "message": (f"Not executed: the user never stated {', '.join(invented)}. Call "
-                                "calculate_route_options again without these arguments, or ask the user.")}}
-                trace.append(TraceEvent(step, "tool_call", name, redact(args), "rejected", 0.0,
-                                        summarize_result(name, obs), obs))
-                return obs
-        key = name + json.dumps(args, sort_keys=True, ensure_ascii=False)
+            # Arguments the user never stated are removed before execution (D-013, D-020); the
+            # model is told which ones, and the trace shows it.
+            dropped = ungrounded_constraints(args, user_texts)
+            for item in dropped:
+                args.pop(item.split("=", 1)[0], None)
+            # Hard constraints stated in the latest user message but not passed are added, so a route
+            # that violates them is never presented as feasible (brief section 13.6).
+            for k, v in stated_constraints(user_texts[-1] if user_texts else "").items():
+                if k not in args:
+                    args[k] = v
+                    added.append(f"{k}={v}")
+        # `preference` only marks best_match; the options are identical, so it does not make a call new.
+        key_args = {k: v for k, v in args.items() if not (name == "calculate_route_options" and k == "preference")}
+        key = name + json.dumps(key_args, sort_keys=True, ensure_ascii=False)
         if key in seen:
             obs = {"ok": False, "error": {"code": "duplicate_call",
-                                          "message": f"This exact call was already made at step {seen[key]}; reuse that result."}}
+                                          "message": f"The same call was already made at step {seen[key]}; reuse that "
+                                                     "result (all options and highlights are in it)."}}
             trace.append(TraceEvent(step, "tool_call", name, redact(args), "rejected", 0.0, summarize_result(name, obs), obs))
             return obs
         seen[key] = step
         outcome = await self.tools.call_tool(name, args)
         result.tool_calls += 1
         status = "ok" if outcome.ok else "error"
+        summary = summarize_result(name, outcome.data)
+        if added:
+            summary = f"added stated constraints {', '.join(added)}; " + summary
+        if dropped:
+            summary = f"executed without unstated arguments {', '.join(dropped)}; " + summary
         trace.append(TraceEvent(step, "tool_call", name, redact(args), status, outcome.duration_ms,
-                                summarize_result(name, outcome.data), outcome.data))
+                                summary, outcome.data))
         if name == "calculate_route_options" and outcome.ok:
             result.routes = outcome.data
+        if (dropped or added) and isinstance(outcome.data, dict):
+            extra: dict[str, Any] = {}
+            if dropped:
+                extra |= {"dropped_unstated_arguments": dropped,
+                          "dropped_note": "These arguments were not stated by the user and were ignored."}
+            if added:
+                extra["added_stated_constraints"] = added
+            return {**outcome.data, **extra}
         return outcome.data

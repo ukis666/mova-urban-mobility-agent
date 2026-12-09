@@ -25,6 +25,10 @@ How to work:
     fastest option is the one under "fastest", the cheapest is the one under "cheapest". Copy
     labels and numbers verbatim; never combine values from different options.
   - Only say a budget or deadline is met if satisfies_all_constraints is true for that option.
+    If feasible_option_count is 0, say plainly that no option meets all constraints.
+  - fare_credits is the total trip cost (car: fuel, congestion fuel, operating cost, parking).
+    Explain trade-offs (time, cost, reliability, walking) using the listed values only.
+  - A preference ("I prefer fast", "reliable") is a soft wish, not a limit: pass it as preference.
 - Call a tool again only when the previous results are insufficient. Stop calling tools once
   you have what you need.
 
@@ -39,3 +43,10 @@ FINAL_ANSWER_NUDGE = (
     "[MOVA system note] Please reply now with your final answer to my last request, "
     "using only the tool results you already have."
 )
+
+ANSWER_CHECK_NUDGE = (
+    "[MOVA system note] Your answer was not sent: it contains values that do not appear in any tool "
+    "result ({values}). Call the tool that computes them (for routes: calculate_route_options), or "
+    "answer using only values from tool results. Reply in the user's language."
+)
+

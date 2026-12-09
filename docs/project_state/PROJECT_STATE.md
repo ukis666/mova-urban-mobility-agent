@@ -1,6 +1,6 @@
 # Project State
 
-_Last updated: 2026-12-09 — Phase 0 PASS, Phase 1 PASS, LLM optimisation PASS, Phase 2 PASS, Phase 3 PASS. Waiting for user approval before Phase 4._
+_Last updated: 2026-12-09 — Phase 0 PASS, Phase 1 PASS, LLM optimisation PASS, Phase 2 PASS, Phase 3 PASS, Phase 4 PASS. Waiting for user approval before Phase 5._
 
 ## Environment (verified 2026-12-09)
 
@@ -29,6 +29,8 @@ _Last updated: 2026-12-09 — Phase 0 PASS, Phase 1 PASS, LLM optimisation PASS,
 | Interactive SVG map (areas, river, road classes, transit, POIs, declutter, zoom/pan/reset, layer toggles, route geometry) | `mova/web/static/` | PASS (browser check) |
 | Argument-grounding guard (invented constraints and what-if times rejected) | `mova/agent/grounding.py` | PASS (unit + real model) |
 | Simulation world: scenario (seed, random/demo/test), clock, snapshots + revisions, persistence | `mova/domain/world.py` | PASS (Phase 3 tests) |
+| Transport economics: car cost breakdown + access/parking time, fares with transfer discount, service hours and period headways, delay risk/reliability, comparison categories, preferences | `mova/domain/economics.py`, `routing.py` | PASS (Phase 4 tests + real model) |
+| Agent guards: unstated arguments dropped, stated constraints added, answer grounding check with one correction | `mova/agent/grounding.py`, `answer_check.py`, `agent.py` | PASS (unit + real model) |
 | Seeded time-dependent traffic profiles; time-dependent routing; what-if departures | `mova/domain/traffic_model.py`, `routing.py` | PASS (Phase 3 tests + real model) |
 | Dashboard clock bar (day/time, play/pause, speed, advance, set time, scenario modes, Generate New Scenario, scenario/seed/revision), live traffic colours, stale-route notice | `mova/web/` | PASS (browser check) |
 | Deterministic multimodal routing, constraints, comparison | `mova/domain/routing.py` | PASS (unit tests) |
@@ -42,6 +44,20 @@ _Last updated: 2026-12-09 — Phase 0 PASS, Phase 1 PASS, LLM optimisation PASS,
 | Attribution policy | `.claude/settings.json`, `AGENTS.md` §7 | Applied (D-011) |
 
 ## Latest test evidence
+
+- `pytest -q`: **128 passed** (adds 23 economics/consistency tests and 15 agent-guard tests).
+- Phase 4 real-model regression (Test Mode): see `docs/test_results/phase4/` — final run
+  `acceptance_20261209_173617_phase4_economics.{json,md}`: **11/11 PASS**, 117.2 s total, max
+  20.9 s (answer check corrected one invented Turkish answer). The first Phase 4 run
+  (`acceptance_20261209_171631_phase4_economics`, 10/11) is kept: in P1-S7 the model answered
+  with invented numbers without calling the route tool, which led to the answer check (D-020).
+- Dashboard (browser): budget + deadline query → invented `departure_time` dropped, stated budget
+  added, one route call, only the feasible option recommended; car detail row shows legs, access
+  and parking time and the cost breakdown (10.22 cr = 1.36 + 0.30 + 3.56 + 5.00); no horizontal
+  scrolling; New chat clears routes. Screenshot
+  `docs/test_results/phase4/dashboard_phase4_budget_deadline_car_costs.jpg`.
+
+### Phase 3 evidence (historical)
 
 - `pytest -q`: **90 passed** (adds 39 simulation tests: reproducibility, seed variation, profile
   bands, clock, revisions, scenarios, persistence, time-dependent routing, compare consistency;

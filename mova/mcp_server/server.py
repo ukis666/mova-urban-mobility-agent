@@ -107,10 +107,12 @@ def get_traffic_conditions(
     description=(
         "Calculate route alternatives between two location IDs (from resolve_location) using walking, "
         "private car, bus and metro. Returns options with route_id, total time (min), arrival time, "
-        "fare (simulated credits), walking distance (m), transfers, traffic exposure, reliability, legs "
-        "and constraint checks, plus a summary naming the fastest and cheapest route_ids. Optional "
+        "total cost (fare_credits, simulated credits; car = fuel + congestion fuel + operating cost + "
+        "parking) with cost_breakdown, walking distance (m), transfers, traffic exposure, delay risk, "
+        "reliability, legs and constraint checks, plus a summary naming the fastest, cheapest, "
+        "cheapest motorised, most reliable, fewest-transfer and least-walking route_ids. Optional "
         "constraints (set them only when the user stated them): max_fare_credits, max_walking_m, "
-        "max_transfers, arrive_by (HH:MM), avoid_modes. Traffic is evaluated at the current "
+        "max_transfers, arrive_by (HH:MM), avoid_modes; optional preference (a soft wish, not a limit). Traffic is evaluated at the current "
         "simulation time unless departure_time/departure_day ask about another time. Results carry "
         "the scenario revision they were computed on."
     )
@@ -125,13 +127,14 @@ def calculate_route_options(
     avoid_modes: Annotated[list[str] | None, Field(description="Modes to exclude: 'car', 'bus', 'metro'. Omit unless the user asked to avoid a mode.")] = None,
     departure_time: Annotated[str | None, Field(description="Departure time HH:MM for a what-if question about another time. Omit to depart now (current simulation time).")] = None,
     departure_day: Annotated[str | None, Field(description="Departure day (Monday..Sunday) for a what-if question. Omit for today.")] = None,
+    preference: Annotated[Literal["fastest", "cheapest", "cheapest_motorised", "most_reliable", "fewest_transfers", "least_walking", "least_traffic"] | None, Field(description="The user's stated preference among feasible options. Omit unless the user expressed one.")] = None,
 ) -> dict[str, Any]:
     snap = world().snapshot()  # one consistent world state for the whole calculation
     result = _guard(
         calculate_options, get_city(), origin_id, destination_id,
         max_fare_credits=max_fare_credits, max_walking_m=max_walking_m, max_transfers=max_transfers,
         arrive_by=arrive_by, avoid_modes=avoid_modes, world=snap,
-        departure_time=departure_time, departure_day=departure_day,
+        departure_time=departure_time, departure_day=departure_day, preference=preference,
     )
     if result.get("ok"):
         for opt in result["options"]:

@@ -434,29 +434,72 @@ function enableMapNavigation() {
 }
 
 // ---------------------------------------------------------------- route table
+const CONSTRAINT_SHORT = { max_fare_credits: "budget", arrive_by: "deadline", max_walking_m: "walking", max_transfers: "transfers" };
+const COST_LABELS = {
+  base_fuel_credits: "Base fuel", congestion_fuel_credits: "Congestion fuel", operating_cost_credits: "Operating cost",
+  parking_credits: "Parking", fare_credits: "Fares", transfer_discount_credits: "Transfer discount",
+};
+
+function costText(o) {
+  const parts = Object.entries(o.cost_breakdown || {}).map(([k, v]) => `${COST_LABELS[k] || k}: ${v} cr`);
+  return parts.length ? parts.join(" + ") + ` = ${o.fare_credits} cr` : "free";
+}
+
+function legLine(lg) {
+  const km = lg.distance_m >= 1000 ? `${(lg.distance_m / 1000).toFixed(1)} km` : `${lg.distance_m} m`;
+  if (lg.mode === "walk") return `Walk ${km} to ${esc(lg.to_name)} · ${lg.time_min} min`;
+  if (lg.mode === "car") {
+    const via = lg.roads?.length ? ` via ${esc(lg.roads.slice(0, 3).join(", "))}` : "";
+    return `Car ${km}${via} to ${esc(lg.to_name)} · driving ${lg.driving_min} min` +
+      (lg.traffic_delay_min ? ` (incl. +${lg.traffic_delay_min} min traffic)` : "") +
+      ` · access ${lg.origin_access_min} min + parking ${lg.parking_access_min} min · fuel ${lg.fuel_l} l · ${lg.fare_credits} cr`;
+  }
+  const ride = (lg.time_min - lg.wait_min).toFixed(1);
+  return `${esc(lg.line_name)}: ${esc(lg.from_name)} → ${esc(lg.to_name)} · wait ${lg.wait_min} min (every ${lg.headway_min} min) · ride ${ride} min` +
+    (lg.traffic_delay_min ? ` (incl. +${lg.traffic_delay_min} min traffic)` : "") + ` · ${lg.fare_credits} cr`;
+}
+
+function detailRow(o) {
+  const tr = document.createElement("tr");
+  tr.className = "detail";
+  const costs = Object.entries(o.cost_breakdown || {}).map(([k, v]) =>
+    `<span class="${v < 0 ? "disc" : ""}">${esc(COST_LABELS[k] || k)} ${v} cr</span>`).join("");
+  tr.innerHTML = `<td colspan="9"><ol class="legs">${o.legs.map((lg) => `<li>${legLine(lg)}</li>`).join("")}</ol>
+    <div class="costs">${costs || "<span>No cost (walking)</span>"}<b>Total ${o.fare_credits} cr</b></div>
+    <div class="fine">Departs ${esc(o.departure_time)}, arrives ${esc(o.arrival_time)} · delay risk up to +${o.delay_risk_min} min (simulation estimate, not a guarantee) · route ${esc(o.route_id)}</div></td>`;
+  return tr;
+}
+
 function renderRoutes() {
   const tbody = $("#routes-table tbody");
   const r = state.routes;
-  if (!r) { tbody.innerHTML = `<tr class="empty"><td colspan="8">No routes yet.</td></tr>`; return; }
+  if (!r) { tbody.innerHTML = `<tr class="empty"><td colspan="9">No routes yet.</td></tr>`; return; }
   const sc = r.scenario || {};
   $("#routes-sub").textContent = `${r.origin.name} → ${r.destination.name} · departs ${r.simulation_time}${sc.what_if ? " (what-if)" : ""} · revision ${sc.revision || "?"} · values from the route engine via MCP`;
   updateStale();
   const s = r.summary;
+  const anyConstraints = r.options.some((o) => Object.keys(o.constraints || {}).length);
+  $("#routes-table").classList.toggle("no-cons", !anyConstraints);
   tbody.innerHTML = "";
   for (const o of r.options) {
     const tr = document.createElement("tr");
-    if (o.route_id === state.selectedRouteId) tr.classList.add("selected");
+    const selected = o.route_id === state.selectedRouteId;
+    if (selected) tr.classList.add("selected");
     const tags = (o.route_id === s.fastest_route_id ? '<span class="tag fast">FASTEST</span>' : "") +
-      (o.route_id === s.cheapest_route_id ? '<span class="tag cheap">CHEAPEST</span>' : "");
+      (o.route_id === s.cheapest_route_id ? '<span class="tag cheap">CHEAPEST</span>' : "") +
+      (o.route_id === s.most_reliable_route_id ? '<span class="tag rel">MOST RELIABLE</span>' : "") +
+      (s.best_match_route_id && o.route_id === s.best_match_route_id ? `<span class="tag match" title="Best match for the stated preference: ${esc(s.preference)}">BEST MATCH</span>` : "");
     const checks = Object.entries(o.constraints || {});
     const cons = checks.length
-      ? checks.map(([k, c]) => `<span class="${c.satisfied ? "ok-txt" : "bad-txt"}" title="${esc(k)}: ${esc(c.value)} / limit ${esc(c.limit)}">${c.satisfied ? "✓" : "✗"} ${esc(k.replace(/_/g, " "))}</span>`).join(" ")
+      ? checks.map(([k, c]) => `<span class="${c.satisfied ? "ok-txt" : "bad-txt"}" title="${esc(k)}: ${esc(c.value)} / limit ${esc(c.limit)}">${c.satisfied ? "✓" : "✗"} ${esc(CONSTRAINT_SHORT[k] || k)}</span>`).join(" ")
       : '<span class="sub">none set</span>';
-    tr.innerHTML = `<td>${esc(o.label)}${tags}</td><td>${o.total_time_min} min</td><td>${esc(o.arrival_time)}</td>
-      <td>${o.fare_credits} cr</td><td>${o.walking_distance_m} m</td><td>${o.transfers}</td>
-      <td class="lvl-${esc(o.traffic_exposure)}">${esc(o.traffic_exposure)}${o.traffic_delay_min ? ` (+${o.traffic_delay_min} min)` : ""}</td><td>${cons}</td>`;
+    tr.innerHTML = `<td class="opt">${esc(o.label)}${tags}</td><td>${o.total_time_min} min</td><td>${esc(o.arrival_time)}</td>
+      <td title="${esc(costText(o))}">${o.fare_credits} cr</td><td>${o.walking_distance_m} m</td><td>${o.transfers}</td>
+      <td class="lvl-${esc(o.traffic_exposure)}" title="traffic delay ${o.traffic_delay_min} min">${esc(o.traffic_exposure)}${o.traffic_delay_min ? ` +${o.traffic_delay_min}` : ""}</td>
+      <td class="rel-${esc(o.reliability)}" title="delay risk up to +${o.delay_risk_min} min (estimate)">${esc(o.reliability)} +${o.delay_risk_min}</td><td class="col-cons">${cons}</td>`;
     tr.addEventListener("click", () => { state.selectedRouteId = o.route_id; renderRoutes(); drawRoutes(); });
     tbody.appendChild(tr);
+    if (selected) tbody.appendChild(detailRow(o));
   }
 }
 
@@ -472,7 +515,8 @@ function renderTrace(result, userText) {
   for (const ev of result.trace) {
     const li = document.createElement("li");
     li.className = ev.kind === "discovery" ? "discovery" : ev.status;
-    const args = ev.kind === "discovery" ? "" : `<div class="t-args">${esc(JSON.stringify(ev.arguments))}</div>`;
+    const args = ev.kind === "tool_call" ? `<div class="t-args">${esc(JSON.stringify(ev.arguments))}</div>` : "";
+    if (ev.kind === "validation") li.classList.add("validation");
     const details = ev.result != null
       ? `<details><summary>structured result</summary><pre>${esc(JSON.stringify(ev.result, null, 2))}</pre></details>` : "";
     li.innerHTML = `<div class="t-head"><span class="t-step">#${ev.step}</span><span class="t-tool">${esc(ev.tool)}</span>
@@ -520,7 +564,7 @@ async function send(text) {
     renderTrace(result, text);
     if (result.routes) {
       state.routes = result.routes;
-      state.selectedRouteId = result.routes.summary.fastest_route_id;
+      state.selectedRouteId = result.routes.summary.best_match_route_id || result.routes.summary.fastest_route_id;
       renderRoutes();
       drawRoutes();
     }
@@ -546,6 +590,9 @@ function init() {
     if (state.sessionId) await api("/api/reset", { method: "POST", body: JSON.stringify({ session_id: state.sessionId }) }).catch(() => {});
     state.sessionId = null; localStorage.removeItem("mova.session");
     $("#messages").innerHTML = '<div class="msg assistant intro">New conversation started.</div>';
+    state.routes = null; state.selectedRouteId = null;   // no routes from an earlier conversation
+    $("#routes-sub").textContent = "Ask MOVA for a route to compare options.";
+    renderRoutes(); drawRoutes(); updateStale();
   });
   enableMapNavigation();
   enableSimControls();

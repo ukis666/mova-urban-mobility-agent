@@ -153,6 +153,37 @@ def check_p3_traffic(r):
     return checks
 
 
+def check_p4_budget(r):
+    calls = [e for e in r.trace if e["kind"] == "tool_call" and e["tool"] == "calculate_route_options"
+             and isinstance(e["result"], dict) and e["result"].get("ok")]
+    budget = [e for e in calls if e["arguments"].get("max_fare_credits") in (2.5, "2.5")]
+    checks = [("route computed with max_fare_credits 2.5", bool(budget), f"args={[e['arguments'] for e in calls]}")]
+    if budget:
+        res = budget[-1]["result"]
+        rid = res["summary"].get("cheapest_motorised_valid_route_id") or res["summary"].get("fastest_valid_route_id")
+        opt = next(o for o in res["options"] if o["route_id"] == rid)
+        over = [o for o in res["options"] if not o["satisfies_all_constraints"]]
+        checks.append(("answer recommends an option within budget", opt["label"].split(" + ")[0].lower() in r.reply.lower()
+                       and str(opt["fare_credits"]).rstrip("0").rstrip(".") in r.reply, f"expected {opt['label']} {opt['fare_credits']} cr"))
+        checks.append(("over-budget options not presented as within budget",
+                       not re.search(r"(car|metro)[^.]{0,60}(within|meets|fits)[^.]{0,20}budget", r.reply, re.I),
+                       f"{len(over)} options over budget"))
+    return checks
+
+
+def check_p4_car_cost(r):
+    routes = [x for x in results_of(r, "calculate_route_options") if x.get("ok")]
+    checks = [("calculate_route_options called", bool(routes), f"tools={tools_called(r)}")]
+    if routes:
+        car = next((o for o in routes[-1]["options"] if o["modes"] == ["car"]), None)
+        nums = numbers_in(r.reply)
+        checks.append(("answer quotes the car total cost", car is not None and str(car["fare_credits"]) in nums,
+                       f"car={car and car['fare_credits']}"))
+        checks.append(("answer explains parking/fuel components", bool(re.search(r"parking", r.reply, re.I))
+                       and bool(re.search(r"fuel|operating", r.reply, re.I)), r.reply[:120]))
+    return checks
+
+
 SCENARIOS = [
     ("P1-S1", "multi-tool + intermediate-result evaluation",
      "Find a route from my home to the university. Compare the cheapest and fastest options.", check_s1),
@@ -165,6 +196,8 @@ SCENARIOS = [
     ("P3-S1", "what-if departure time (time-dependent traffic)",
      "If I drive from home to the university at 18:00 instead, how long will it take?", check_p3_whatif),
     ("P3-S2", "current traffic on a road", "How busy is ASD Avenue right now?", check_p3_traffic),
+    ("P4-S1", "tight budget (economics)", "I only have 2.5 credits. How can I get from home to the university?", check_p4_budget),
+    ("P4-S2", "car cost explanation (economics)", "How much does it cost to drive from home to the hospital, and why?", check_p4_car_cost),
 ]
 
 

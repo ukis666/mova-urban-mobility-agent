@@ -2,7 +2,7 @@
 
 ## Open
 
-_None._ Phase 4 needs user approval only.
+_None._ Phase 5 needs user approval only.
 
 ## Decisions awaiting the user
 
@@ -22,6 +22,10 @@ _None._
 - **R-5 Clock vs. conversation.** Earlier answers in a conversation reflect older revisions;
   mitigated by the revision-change system note and the stale-route notice (D-017). The model may
   still occasionally paraphrase traffic terms loosely (e.g. "baseline").
+
+- **R-6 Small-model answer quality.** The model still sometimes adds loose wording (e.g. calling
+  walking public transport, or saying an unstated budget is met). Numbers are checked (D-020);
+  wording and constraint memory across turns are Phase 5 items.
 
 ## Resolved
 

@@ -137,19 +137,19 @@ HOME_CANDIDATES = ["maple_residences", "hillcrest_residences"]
 
 # Transit lines: stops are POI ids. Bus paths follow streets (shortest path, avenues preferred).
 LINES = [
-    {"id": "B1", "name": "Bus 1 (Maple - University)", "mode": "bus", "headway_min": 10, "fare_credits": 2.5, "dwell_min": 0.5,
+    {"id": "B1", "name": "Bus 1 (Maple - University)", "mode": "bus", "headway_min": 10, "fare_credits": 2.0, "dwell_min": 0.5,
      "stops": ["maple_residences", "maple_station", "riverside_station", "central_square", "park_station", "eastfield_station", "university"]},
-    {"id": "B2", "name": "Bus 2 (Terminal - Harbor Pier)", "mode": "bus", "headway_min": 12, "fare_credits": 2.5, "dwell_min": 0.5,
+    {"id": "B2", "name": "Bus 2 (Terminal - Harbor Pier)", "mode": "bus", "headway_min": 12, "fare_credits": 2.0, "dwell_min": 0.5,
      "stops": ["bus_terminal", "westgate_station", "westgate_shops", "market_square", "central_square", "city_hall", "harbor_mall", "harbor_pier"]},
-    {"id": "B3", "name": "Bus 3 (Hillcrest - Hospital)", "mode": "bus", "headway_min": 15, "fare_credits": 2.5, "dwell_min": 0.5,
+    {"id": "B3", "name": "Bus 3 (Hillcrest - Hospital)", "mode": "bus", "headway_min": 15, "fare_credits": 2.0, "dwell_min": 0.5,
      "stops": ["hillcrest_residences", "market_square", "central_square", "riverside_park", "stadium", "hospital"]},
-    {"id": "B4", "name": "Bus 4 (South Shore)", "mode": "bus", "headway_min": 15, "fare_credits": 2.5, "dwell_min": 0.5,
+    {"id": "B4", "name": "Bus 4 (South Shore)", "mode": "bus", "headway_min": 15, "fare_credits": 2.0, "dwell_min": 0.5,
      "stops": ["maple_residences", "south_shore_school", "riverside_station", "eastfield_clinic", "hospital"]},
-    {"id": "B5", "name": "Bus 5 (Campus Shuttle)", "mode": "bus", "headway_min": 12, "fare_credits": 2.5, "dwell_min": 0.5,
+    {"id": "B5", "name": "Bus 5 (Campus Shuttle)", "mode": "bus", "headway_min": 12, "fare_credits": 2.0, "dwell_min": 0.5,
      "stops": ["harbor_mall", "tech_park", "factory_quarter", "pier_station", "campus_gate", "university", "hospital"]},
-    {"id": "M1", "name": "Metro Line M1", "mode": "metro", "headway_min": 6, "fare_credits": 4.0, "dwell_min": 0.5,
+    {"id": "M1", "name": "Metro Line M1", "mode": "metro", "headway_min": 6, "fare_credits": 3.5, "dwell_min": 0.5,
      "stops": ["maple_station", "riverside_station", "central_station", "park_station", "eastfield_station", "university_station"]},
-    {"id": "M2", "name": "Metro Line M2", "mode": "metro", "headway_min": 8, "fare_credits": 4.0, "dwell_min": 0.5,
+    {"id": "M2", "name": "Metro Line M2", "mode": "metro", "headway_min": 8, "fare_credits": 3.5, "dwell_min": 0.5,
      "stops": ["westgate_station", "market_station", "central_station", "harbor_station", "pier_station"]},
 ]
 
@@ -182,8 +182,48 @@ TRAFFIC_MODEL = {
     ],
 }
 
-PARKING_BY_KIND = {"university": 5.0, "city_centre": 6.0, "hospital": 4.0, "shopping_centre": 0.0,
-                   "residential": 0.0, "civic": 4.0, "museum": 4.0, "library": 3.0, "default": 2.0}
+# ---- Transport economics (Phase 4). All coefficients are fictional simulation settings, in
+# simulated credits (cr). Documented in docs/DECISIONS.md D-019.
+# car cost = base fuel (distance) + congestion fuel (traffic delay) + operating cost (distance)
+#            + destination parking;  car time adds origin access and destination parking access.
+CAR_COST_MODEL = {
+    "fuel_consumption_l_per_100km": 7.0,       # free-flow consumption
+    "congestion_extra_l_per_delay_min": 0.03,  # stop-and-go/idling fuel per minute of traffic delay
+    "fuel_price_credits_per_l": 3.0,
+    "operating_cost_credits_per_km": 0.55,     # wear, tyres, maintenance, depreciation share
+    "origin_access_min": 2.0,                  # walk to the car and pull out
+}
+# Destination parking: (credits per visit, access minutes for finding a space and walking in).
+PARKING_BY_KIND = {
+    "city_centre": (6.0, 7.0), "university": (5.0, 6.0), "stadium": (5.0, 6.0), "hospital": (4.0, 5.0),
+    "civic": (4.0, 5.0), "museum": (4.0, 5.0), "workplace": (4.0, 5.0), "library": (3.0, 4.0),
+    "pier": (3.0, 4.0), "landmark": (3.0, 4.0), "clinic": (2.5, 3.0), "school": (2.5, 3.0),
+    "metro_station": (2.0, 3.0), "bus_terminal": (2.0, 3.0), "park": (2.0, 3.0),
+    "shopping_centre": (1.0, 4.0), "shopping": (1.5, 3.0),
+    "residential": (1.0, 1.0),                 # resident permit share
+    "default": (2.5, 4.0),
+}
+TRANSIT_RULES = {
+    "fares": {"_comment": "Each boarding pays the line fare; every boarding after the first within the "
+                          "transfer window gets the transfer discount (rate x that line's fare).",
+              "transfer_discount_rate": 0.5, "transfer_window_min": 60},
+    "service": {"_comment": "Lines run between start and end (end after midnight). Waiting time = "
+                            "headway x period factor / 2 at the boarding time. First matching period wins.",
+                "start": "05:30", "end": "00:30",
+                "headway_periods": [
+                    {"name": "weekday morning peak", "days": "weekday", "from": "07:00", "to": "10:00", "factor": 0.8},
+                    {"name": "weekday evening peak", "days": "weekday", "from": "16:30", "to": "19:00", "factor": 0.8},
+                    {"name": "late evening", "days": "all", "from": "23:00", "to": "24:00", "factor": 2.0},
+                    {"name": "after midnight", "days": "all", "from": "00:00", "to": "00:30", "factor": 2.0},
+                    {"name": "evening", "days": "all", "from": "20:00", "to": "23:00", "factor": 1.5},
+                    {"name": "weekend daytime", "days": "weekend", "from": "05:30", "to": "20:00", "factor": 1.25},
+                ]},
+    "delay_risk": {"_comment": "Possible extra minutes beyond the estimate (simulation estimate, not a "
+                               "guarantee). reliability: risk/total < 0.05 high, < 0.15 medium, else low.",
+                   "car_per_traffic_delay_min": 0.5, "bus_per_traffic_delay_min": 0.8,
+                   "bus_share_of_headway": 0.15, "metro_per_ride_min": 0.03, "metro_per_boarding_min": 0.3,
+                   "high_below": 0.05, "medium_below": 0.15},
+}
 
 # ---------------------------------------------------------------------------------------------
 # Geometry helpers
@@ -409,11 +449,12 @@ def build() -> dict:
         out_lines.append(entry)
 
     home_node = node_id[poi_node[HOME_DEFAULT]]
-    parking = {"default": PARKING_BY_KIND["default"]}
+    parking = {"default": dict(zip(("credits", "access_min"), PARKING_BY_KIND["default"]))}
     for pid, name, kind, *_ in POIS:
         nid = node_id[poi_node[pid]]
-        if kind in PARKING_BY_KIND and nid not in parking:
-            parking[nid] = PARKING_BY_KIND[kind]
+        if nid not in parking:
+            credits, access = PARKING_BY_KIND.get(kind, PARKING_BY_KIND["default"])
+            parking[nid] = {"credits": credits, "access_min": access, "kind": kind}
 
     locations = [{"id": f"loc_{pid}", "node": node_id[poi_node[pid]], "name": name, "kind": kind, "aliases": aliases}
                  for pid, name, kind, xy, aliases in POIS]
@@ -443,7 +484,8 @@ def build() -> dict:
                              "bus_factor_of_car": 0.75, "metro": 650},
         "traffic_model": TRAFFIC_MODEL,
         "transit_lines": out_lines,
-        "car": {"fuel_credits_per_km": 0.3, "parking_credits": parking},
+        "car": {**CAR_COST_MODEL, "parking": parking},
+        "transit_rules": TRANSIT_RULES,
         "locations": locations,
         "map": {
             "river": {"name": "Silver River", "points": RIVER, "width_m": 130},

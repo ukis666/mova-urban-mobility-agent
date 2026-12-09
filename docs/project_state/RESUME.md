@@ -1,15 +1,14 @@
 # RESUME
 
-- **Current phase / subtask:** Phase 3 complete (PASS). **Stopped — waiting for user approval to
-  start Phase 4.** Approval policy: one phase per approval (brief §13.1).
-- **Last verified checkpoint:** Phase 3 — `pytest -q` 90 passed; real-model regression 9/9 in
-  Test Mode (`docs/test_results/phase3/`); dashboard clock controls checked in the browser.
-- **Latest commit:** `git log --oneline -3` — "feat: add simulation clock and seeded
-  time-dependent traffic" on top of `2e1d0d6` (Phase 2).
-- **Working tree:** clean after the Phase 3 commit (verify with `git status`).
+- **Current phase / subtask:** Phase 4 complete (PASS). **Stopped — waiting for user approval to
+  start Phase 5.** Approval policy: one phase per approval (brief §13.1).
+- **Last verified checkpoint:** Phase 4 — `pytest -q` 128 passed; real-model regression 11/11 in
+  Test Mode (`docs/test_results/phase4/`); dashboard checked in the browser.
+- **Latest commit:** `git log --oneline -3` — "feat: add transport economics and answer
+  grounding checks" on top of `b78bc8a` (Phase 3).
+- **Working tree:** clean after the Phase 4 commit (verify with `git status`).
 - **Model config:** `qwen3:4b-instruct`, think off, ctx 8192, temp 0.2 (D-012).
-- **Simulation:** `MOVA_SIM_MODE` = random (default) | demo | test; `MOVA_SIM_RESUME=1` resumes
-  `runtime/simulation_state.json` (D-017).
+- **Simulation:** `MOVA_SIM_MODE` = random (default) | demo | test; `MOVA_SIM_RESUME=1` (D-017).
 - **Blockers:** none.
 
 ## How to resume (PowerShell, project root)
@@ -22,15 +21,16 @@ git status
 ```
 
 Restart the dashboard after backend or data changes (the MCP subprocess caches the city).
+Economics coefficients live only in `scripts/build_city.py`; re-run it after editing.
 
 ## Exact next action
 
-After the user approves Phase 4 (brief §13.5): rework car costs in `mova/domain/routing.py`
-(distance-based fuel/energy, destination parking by zone/duration, any agreed extra costs) and
-transit fare rules (transfers, line fares), keep per-leg `cost_breakdown` summing exactly to
-`fare_credits`, expose the economics in tool results and the dashboard, extend
-`tests/test_domain.py` with economics tests, and keep the model-facing compaction in
-`mova/agent/agent.py` in sync. Edit the city spec only in `scripts/build_city.py` and re-run it.
+After the user approves Phase 5 (brief §13.6–13.8): structured answer validation with a grounded
+fallback rendered from route data (extend `mova/agent/answer_check.py`); conversation task state
+that keeps origin, destination and constraints across turns; disruptions in the MCP server
+(road closure, suspended line) via the dashboard-only tool, with `evaluate_car_path` used to
+show that a previous route became invalid; demo script for the five academic categories;
+dashboard polish (restore routes after reload, synchronised selection).
 
 ## Optional: attribution correction (only with explicit user approval)
 

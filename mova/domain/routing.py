@@ -14,6 +14,7 @@ import re
 from dataclasses import dataclass, field
 
 from mova.domain.city import City, metro_segment_length
+from mova.domain.economics import apply_fares, car_costs, headway_at, leg_delay_risk, reliability_for
 from mova.domain.traffic_model import DAYS, MIN_PER_DAY, min_to_hhmm
 from mova.domain.world import Snapshot
 
@@ -25,6 +26,13 @@ PROFILES: dict[str, dict] = {
     "bus_metro": {"label": "Walk + Bus + Metro", "modes": {"walk", "bus", "metro"}},
 }
 AVOIDABLE_MODES = {"car", "bus", "metro"}
+# Optional stated preference -> summary key used for best_match_route_id (among feasible options).
+PREFERENCES = {
+    "fastest": "fastest_valid_route_id", "cheapest": "cheapest_valid_route_id",
+    "cheapest_motorised": "cheapest_motorised_valid_route_id", "most_reliable": "most_reliable_valid_route_id",
+    "fewest_transfers": "fewest_transfers_valid_route_id", "least_walking": "least_walking_valid_route_id",
+    "least_traffic": "least_traffic_exposure_valid_route_id",
+}
 _TIME_RE = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
 
 
@@ -51,6 +59,7 @@ class Segment:
     traffic_delay_min: float = 0.0
     road: str | None = None
     via: tuple[str, ...] = ()          # intermediate road nodes passed (bus rides)
+    headway: float = 0.0               # effective headway at boarding (board segments)
     roads: tuple[str, ...] = ()        # road names passed (bus rides)
 
 
@@ -91,8 +100,12 @@ def _neighbours(city: City, state: tuple, modes: set[str], world: Snapshot, t_no
                                         time_min=road.length_m / walk_speed, road=road.name)
         for line in city.lines.values():
             if line.mode in modes and node in line.stops:
-                yield ("ride", node, line.id), Segment("board", node, node, line=line.id,
-                                                      time_min=line.headway_min / 2.0, fare=line.fare_credits)
+                total = world.minute + int(t_now)
+                hw = headway_at(city, line.headway_min, (world.day + total // MIN_PER_DAY) % 7, total % MIN_PER_DAY)
+                if hw is None:  # no service at this time (night)
+                    continue
+                yield ("ride", node, line.id), Segment("board", node, node, line=line.id, time_min=hw / 2.0,
+                                                      fare=line.fare_credits, headway=hw)
     elif ctx == "ride":
         line = city.lines[state[2]]
         idx = line.stops.index(node)
@@ -127,6 +140,24 @@ def _neighbours(city: City, state: tuple, modes: set[str], world: Snapshot, t_no
             t = free * world.factor(road.name, road.road_class, t_now)
             yield ("car", nb), Segment("car", node, nb, distance_m=road.length_m, time_min=t,
                                        traffic_delay_min=t - free, road=road.name)
+
+
+def evaluate_car_path(city: City, world: Snapshot, path: list[str], dest_node: str | None = None) -> dict:
+    """Re-evaluate a fixed car node path on a world snapshot (time, delay, fuel and costs).
+
+    Used to compare the same road route under different traffic states (monotonicity) and to
+    re-check a previously chosen route after traffic changed."""
+    free = t = dist = 0.0
+    for u, v in zip(path, path[1:]):
+        road = city.road_between(u, v)
+        f = road.length_m / _car_speed(city, road.road_class)
+        free += f
+        t += f * world.factor(road.name, road.road_class, t)
+        dist += road.length_m
+    car = car_costs(city, dist, t - free, dest_node or path[-1])
+    return {"driving_min": round(t, 1), "traffic_delay_min": round(t - free, 1), "distance_m": round(dist),
+            "fuel_l": car["fuel_l"], "cost_credits": car["total_credits"], "cost_breakdown": car["cost_breakdown"],
+            "revision": world.revision}
 
 
 def _search(city: City, origin: str, dest: str, modes: set[str], world: Snapshot) -> list[Segment] | None:
@@ -193,8 +224,8 @@ def _build_legs(city: City, segs: list[Segment], dest: str) -> list[dict]:
             line = city.lines[s.line]
             cur = {"mode": line.mode, "line": line.id, "line_name": line.name, "from": s.frm,
                    "from_name": city.nodes[s.frm].name, "to": s.frm, "path": [s.frm],
-                   "distance_m": 0.0, "time_min": s.time_min, "wait_min": s.time_min,
-                   "fare_credits": s.fare, "traffic_delay_min": 0.0, "roads": []}
+                   "distance_m": 0.0, "time_min": s.time_min, "wait_min": round(s.time_min, 1),
+                   "headway_min": s.headway, "fare_credits": 0.0, "traffic_delay_min": 0.0, "roads": []}
         elif s.kind == "ride":
             cur["to"] = s.to
             cur["path"].extend(s.via)
@@ -213,29 +244,32 @@ def _build_legs(city: City, segs: list[Segment], dest: str) -> list[dict]:
     legs = [lg for lg in legs if not (lg["mode"] == "walk" and lg["distance_m"] == 0)]
     for lg in legs:
         if lg["mode"] == "car":
-            parking = city.raw["car"]["parking_credits"]
-            fuel = lg["distance_m"] / 1000.0 * float(city.raw["car"]["fuel_credits_per_km"])
-            lg["fare_credits"] = round(fuel + float(parking.get(dest, parking["default"])), 2)
-            lg["cost_breakdown"] = {"fuel_credits": round(fuel, 2),
-                                    "parking_credits": float(parking.get(dest, parking["default"]))}
+            car = car_costs(city, lg["distance_m"], lg["traffic_delay_min"], dest)
+            lg["driving_min"] = lg["time_min"]
+            lg["origin_access_min"] = car["origin_access_min"]
+            lg["parking_access_min"] = car["parking_access_min"]
+            lg["time_min"] = round(lg["driving_min"] + car["origin_access_min"] + car["parking_access_min"], 1)
+            lg["fare_credits"] = car["total_credits"]
+            lg["cost_breakdown"] = car["cost_breakdown"]
+            lg["fuel_l"] = car["fuel_l"]
+            lg["parking_kind"] = car["parking_kind"]
+    apply_fares(city, legs)
+    for lg in legs:
+        lg["delay_risk_min"] = round(leg_delay_risk(city, lg), 1)
     return legs
 
 
-def _exposure(delay: float, total: float, road_vehicle_min: float) -> tuple[str, str]:
-    """Traffic exposure and reliability category (documented simulation estimate).
-
-    ratio = traffic_delay_min / total_time_min
-      no road-vehicle legs -> exposure 'none', reliability 'high'
-      ratio < 0.10 -> 'low' / 'high';  ratio < 0.25 -> 'medium' / 'medium';  else 'high' / 'low'
-    """
+def _exposure(delay: float, total: float, road_vehicle_min: float) -> str:
+    """Traffic exposure category: ratio = traffic_delay_min / total_time_min (simulation estimate).
+    No road-vehicle legs -> 'none'; ratio < 0.10 'low'; < 0.25 'medium'; otherwise 'high'."""
     if road_vehicle_min <= 0:
-        return "none", "high"
+        return "none"
     ratio = delay / total if total > 0 else 0.0
     if ratio < 0.10:
-        return "low", "high"
+        return "low"
     if ratio < 0.25:
-        return "medium", "medium"
-    return "high", "low"
+        return "medium"
+    return "high"
 
 
 def calculate_options(
@@ -248,6 +282,7 @@ def calculate_options(
     max_transfers: int | None = None,
     arrive_by: str | None = None,
     avoid_modes: list[str] | None = None,
+    preference: str | None = None,
     world: Snapshot,
     departure_time: str | None = None,
     departure_day: str | None = None,
@@ -277,6 +312,8 @@ def calculate_options(
     if unknown_modes:
         raise RoutingError("invalid_constraint", f"Unknown mode(s) to avoid: {sorted(unknown_modes)}.",
                            allowed=sorted(AVOIDABLE_MODES))
+    if preference is not None and preference not in PREFERENCES:
+        raise RoutingError("invalid_constraint", f"Unknown preference '{preference}'.", allowed=sorted(PREFERENCES))
     notes: list[str] = []
     if "walk" in avoid:
         avoid.discard("walk")
@@ -305,6 +342,9 @@ def calculate_options(
         if segs is None:
             continue
         legs = _build_legs(city, segs, d_loc.node)
+        if legs:  # name the trip ends after the locations the user asked for (a node may host several)
+            legs[0]["from_name"] = o_loc.name
+            legs[-1]["to_name"] = d_loc.name
         sig = tuple((lg["mode"], lg["line"], lg["from"], lg["to"]) for lg in legs)
         if sig in seen:
             continue
@@ -316,7 +356,13 @@ def calculate_options(
         transfers = max(0, len(transit_legs) - 1)
         delay = sum(lg["traffic_delay_min"] for lg in legs)
         road_vehicle_min = sum(lg["time_min"] for lg in legs if lg["mode"] in ("bus", "car"))
-        exposure, reliability = _exposure(delay, total, road_vehicle_min)
+        exposure = _exposure(delay, total, road_vehicle_min)
+        risk = round(sum(lg["delay_risk_min"] for lg in legs), 1)
+        reliability = reliability_for(city, risk, total)
+        cost_breakdown: dict[str, float] = {}
+        for lg in legs:
+            for k, v in (lg.get("cost_breakdown") or {}).items():
+                cost_breakdown[k] = round(cost_breakdown.get(k, 0.0) + v, 2)
         modes_used = sorted({lg["mode"] for lg in legs})
         label = " + ".join(
             (lg["line_name"].split(" (")[0] if lg["line"] else lg["mode"].capitalize()) for lg in legs
@@ -340,33 +386,51 @@ def calculate_options(
             "departure_time": world.time,
             "arrival_time": fmt_hhmm(arrival_min),
             "fare_credits": fare,
+            "cost_breakdown": cost_breakdown,
             "walking_distance_m": walking,
             "transfers": transfers,
             "traffic_delay_min": round(delay, 1),
             "traffic_exposure": exposure,
+            "delay_risk_min": risk,
             "reliability": reliability,
             "constraints": checks,
             "satisfies_all_constraints": all(c["satisfied"] for c in checks.values()),
             "legs": legs,
         })
     if not options:
-        raise RoutingError("no_route", "No feasible route exists with the allowed modes.",
-                           avoided_modes=sorted(avoid))
+        raise RoutingError("no_route", "No route exists with the allowed modes at this time "
+                           "(public transport does not run between 00:30 and 05:30).",
+                           avoided_modes=sorted(avoid), departure_time=world.time)
     options.sort(key=lambda o: (o["total_time_min"], o["fare_credits"]))
     valid = [o for o in options if o["satisfies_all_constraints"]]
 
     def pick(key, pool):
         return min(pool, key=key)["route_id"] if pool else None
 
-    summary = {
-        "fastest_route_id": pick(lambda o: (o["total_time_min"], o["fare_credits"]), options),
-        "cheapest_route_id": pick(lambda o: (o["fare_credits"], o["total_time_min"]), options),
-        "fewest_transfers_route_id": pick(lambda o: (o["transfers"], o["total_time_min"]), options),
-        "least_traffic_exposure_route_id": pick(lambda o: (o["traffic_delay_min"], o["total_time_min"]), options),
-        "route_ids_satisfying_all_constraints": [o["route_id"] for o in valid],
-        "fastest_valid_route_id": pick(lambda o: (o["total_time_min"], o["fare_credits"]), valid),
-        "cheapest_valid_route_id": pick(lambda o: (o["fare_credits"], o["total_time_min"]), valid),
+    keys = {
+        "fastest": lambda o: (o["total_time_min"], o["fare_credits"]),
+        "cheapest": lambda o: (o["fare_credits"], o["total_time_min"]),
+        "most_reliable": lambda o: (o["delay_risk_min"], o["total_time_min"]),
+        "fewest_transfers": lambda o: (o["transfers"], o["total_time_min"]),
+        "least_walking": lambda o: (o["walking_distance_m"], o["total_time_min"]),
+        "least_traffic_exposure": lambda o: (o["traffic_delay_min"], o["total_time_min"]),
     }
+    motorised = [o for o in options if o["modes"] != ["walk"]]
+    summary: dict = {}
+    for name, key in keys.items():
+        summary[f"{name}_route_id"] = pick(key, options)
+    summary["cheapest_motorised_route_id"] = pick(keys["cheapest"], motorised)
+    summary["cheapest_transit_route_id"] = pick(keys["cheapest"], [o for o in options if set(o["modes"]) & {"bus", "metro"}])
+    summary["route_ids_satisfying_all_constraints"] = [o["route_id"] for o in valid]
+    for name, key in keys.items():
+        summary[f"{name}_valid_route_id"] = pick(key, valid)
+    summary["cheapest_motorised_valid_route_id"] = pick(keys["cheapest"], [o for o in valid if o in motorised])
+    summary["feasible_option_count"] = len(valid)
+    if preference:
+        summary["preference"] = preference
+        summary["best_match_route_id"] = summary[PREFERENCES[preference]]
+    if not valid:
+        notes.append("No option satisfies all stated constraints; see violated constraints per option.")
     return {
         "ok": True,
         "origin": {"location_id": o_loc.id, "name": o_loc.name},
@@ -377,10 +441,13 @@ def calculate_options(
         "summary": summary,
         "units": {"time": "minutes", "distance": "metres", "fare": "simulated credits"},
         "notes": notes + [
+            "fare_credits is the total trip cost: transit fares (with transfer discounts) or car costs "
+            "(base fuel + congestion fuel + operating cost + parking); see cost_breakdown.",
+            "delay_risk_min is a simulation estimate of possible extra minutes, not a guarantee.",
             "All values are simulation estimates from the deterministic route engine.",
             "Road traffic is evaluated at the time each road is entered (scenario revision above).",
-            "reliability/traffic_exposure: ratio = traffic_delay_min / total_time_min; "
-            "<0.10 low exposure (high reliability), <0.25 medium, otherwise high exposure (low reliability).",
+            "traffic_exposure: traffic_delay_min / total_time_min <0.10 low, <0.25 medium, else high; "
+            "reliability: delay_risk_min / total_time_min <0.05 high, <0.15 medium, else low.",
         ],
     }
 
@@ -412,7 +479,8 @@ def compare_options(city: City, route_ids: list[str], *, world: Snapshot,
                                f"'{rid}' was merged with an identical option; use the route_ids listed by calculate_route_options.")
         rows.append({k: match[k] for k in ("route_id", "label", "modes", "total_time_min", "arrival_time",
                                            "fare_credits", "walking_distance_m", "transfers",
-                                           "traffic_delay_min", "traffic_exposure", "reliability")})
+                                           "traffic_delay_min", "traffic_exposure", "delay_risk_min",
+                                           "reliability", "cost_breakdown")})
 
     def best(key):
         return min(rows, key=key)["route_id"]
@@ -426,6 +494,7 @@ def compare_options(city: City, route_ids: list[str], *, world: Snapshot,
             "walking": best(lambda r: (r["walking_distance_m"], r["total_time_min"])),
             "transfers": best(lambda r: (r["transfers"], r["total_time_min"])),
             "traffic_exposure": best(lambda r: (r["traffic_delay_min"], r["total_time_min"])),
+            "reliability": best(lambda r: (r["delay_risk_min"], r["total_time_min"])),
         },
         "units": {"time": "minutes", "distance": "metres", "fare": "simulated credits"},
         "revisions": sorted(revisions),

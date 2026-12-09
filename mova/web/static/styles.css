@@ -119,8 +119,23 @@ tbody tr.selected { background: #e9efff; }
 tbody tr.empty { cursor: default; color: var(--muted); }
 .tag { display: inline-block; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 6px; margin-left: 6px; }
 .tag.fast { background: #e6f0ff; color: #1f4fd1; } .tag.cheap { background: #e5f6ec; color: #23824a; }
+.tag.rel { background: #f1e9ff; color: #6a3fc1; } .tag.match { background: #fff1d6; color: #9a6200; }
+#routes-table { font-size: 12px; }
+#routes-table th, #routes-table td { padding: 6px 6px; }
+#routes-table td.opt { white-space: normal; min-width: 110px; }
+#routes-table .tag { margin: 1px 0 0 4px; }
+#routes-table.no-cons .col-cons { display: none; }
+#routes-table td.col-cons { white-space: normal; min-width: 70px; line-height: 1.5; }
+tr.detail { cursor: default; background: #f7f9ff !important; }
+tr.detail td { white-space: normal; overflow-wrap: anywhere; padding: 8px 12px 10px; font-size: 12px; color: #34405a; }
+.legs { margin: 0 0 6px; padding-left: 18px; } .legs li { margin: 2px 0; }
+.costs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.costs span { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+.costs .disc { color: var(--ok); } .costs b { margin-left: 4px; }
+.fine { color: var(--muted); font-size: 11px; margin-top: 4px; }
 .lvl-none, .lvl-low { color: var(--ok); } .lvl-medium { color: var(--rej); } .lvl-high { color: var(--err); }
 .ok-txt { color: var(--ok); } .bad-txt { color: var(--err); }
+.rel-high { color: var(--ok); } .rel-medium { color: var(--rej); } .rel-low { color: var(--err); }
 
 .chat-card { flex: 1.3 1 0; }
 .messages { flex: 1 1 0; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
@@ -174,3 +189,5 @@ button { font: inherit; }
   .layout { grid-template-columns: 1fr; }
   .sim { display: none; }
 }
+#trace li.validation { border-left-style: dashed; }
+#trace li.validation .t-tool::after { content: " (answer check, not an MCP call)"; font-weight: 400; color: var(--muted); }

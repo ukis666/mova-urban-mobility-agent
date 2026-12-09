@@ -60,3 +60,13 @@ Append-only, newest last.
   revision-change note for follow-ups.
 - Tests: 90 passed; real-model regression 9/9 (74.2 s); browser check.
 
+## 2026-12-09 — Phase 4: multimodal transport and economics — PASS
+- Economics module: car cost (base fuel, congestion fuel, operating cost, parking) with access and
+  parking time; fares with explicit transfer discount; service hours and period headways; delay
+  risk and reliability; new comparison categories and optional preference (D-019).
+- Agent guards after real-model findings: unstated arguments dropped, stated constraints added,
+  answer grounding check with one correction (D-020).
+- Dashboard: cost and reliability columns, category tags, selected-route detail with legs and cost
+  breakdown, constraints column only when used, no horizontal scrolling.
+- Tests: 128 passed; real-model regression 11/11 (117.2 s); browser check.
+

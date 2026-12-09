@@ -97,6 +97,13 @@ tool returns `ok: false`.
   variation, hash-based (no global RNG), so the same seed, time and configuration always give the
   same factors. Routing evaluates each road at the time it is entered; metro and walking are
   unaffected.
+- Economics (D-019): `mova/domain/economics.py` computes car costs (base fuel, congestion fuel,
+  operating cost, parking) and access times, transit fares with explicit transfer discounts,
+  time-dependent headways and service hours, and delay risk / reliability. Every option carries
+  per-leg and total `cost_breakdown`s that sum exactly to `fare_credits` (total trip cost).
+- Agent guards (D-013, D-020): unstated arguments are removed, explicitly stated hard
+  constraints are added, and the final answer's critical numbers are checked against the turn's
+  evidence with one bounded correction attempt.
 - The dashboard map is SVG rendered from the MCP resource `mova://city/map` (roads, transit
   paths, river/park/water areas, district labels). Strokes and labels keep a constant screen size;
   labels are decluttered by priority; zoom/pan/reset and layer toggles are client-side only.
@@ -108,7 +115,7 @@ tool returns `ok: false`.
 mova/
   config.py              settings from environment variables
   data/                  synthetic city data
-  domain/                deterministic engines (city, locations, routing, traffic model,
+  domain/                deterministic engines (city, locations, routing, economics, traffic model,
                          world = scenario/clock/snapshots, simulation context)
   mcp_server/            student MCP server (python -m mova.mcp_server)
   mcp_client/            MCP client wrapper (stdio)

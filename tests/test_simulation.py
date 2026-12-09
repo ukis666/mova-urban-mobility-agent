@@ -145,13 +145,24 @@ def test_state_persists_and_resumes(tmp_path):
 def test_travel_times_respond_to_traffic_metro_and_walk_do_not():
     snap = make_world().snapshot()
     peak = by_profile(calculate_options(CITY, "loc_home", "loc_university", world=snap))
-    night = by_profile(calculate_options(CITY, "loc_home", "loc_university", world=snap, departure_time="03:00"))
-    assert peak["car"]["total_time_min"] > night["car"]["total_time_min"]
-    assert peak["car"]["traffic_delay_min"] > night["car"]["traffic_delay_min"]
-    assert peak["bus"]["total_time_min"] > night["bus"]["total_time_min"]
-    assert peak["metro"]["total_time_min"] == night["metro"]["total_time_min"]
+    calm = by_profile(calculate_options(CITY, "loc_home", "loc_university", world=snap, departure_time="13:00"))
+    assert peak["car"]["total_time_min"] > calm["car"]["total_time_min"]
+    assert peak["car"]["traffic_delay_min"] > calm["car"]["traffic_delay_min"]
+    assert peak["bus"]["traffic_delay_min"] > calm["bus"]["traffic_delay_min"]
+    ride = lambda o: [round(lg["time_min"] - lg["wait_min"], 1) for lg in o["legs"] if lg["mode"] == "metro"]
+    assert ride(peak["metro"]) == ride(calm["metro"])        # rail ride time ignores road traffic
     assert peak["metro"]["traffic_delay_min"] == 0
-    assert peak["walk"]["total_time_min"] == night["walk"]["total_time_min"]
+    assert peak["walk"]["total_time_min"] == calm["walk"]["total_time_min"]
+
+
+def test_metro_independent_of_road_congestion_same_time_other_seed():
+    presets = CITY.raw["simulation"]["presets"]
+    a = World(CFG, presets, mode="random", seed=5).snapshot()
+    b = World(CFG, presets, mode="random", seed=6).snapshot()
+    ra = by_profile(calculate_options(CITY, "loc_home", "loc_university", world=a))
+    rb = by_profile(calculate_options(CITY, "loc_home", "loc_university", world=b))
+    assert ra["metro"]["total_time_min"] == rb["metro"]["total_time_min"]
+    assert ra["car"]["total_time_min"] != rb["car"]["total_time_min"]
 
 
 def test_route_results_carry_scenario_revision_and_what_if():
@@ -178,10 +189,10 @@ def test_same_scenario_same_routes_different_seed_differs():
 def test_compare_uses_cached_values_and_flags_mixed_revisions():
     snap = make_world().snapshot()
     r1 = calculate_options(CITY, "loc_home", "loc_university", world=snap)
-    r2 = calculate_options(CITY, "loc_home", "loc_university", world=snap.at(minute=180))
+    r2 = calculate_options(CITY, "loc_home", "loc_university", world=snap.at(minute=780))
     car1 = by_profile(r1)["car"]
     cache = {car1["route_id"]: (car1, r1["scenario"]),
              by_profile(r2)["metro"]["route_id"]: (by_profile(r2)["metro"], r2["scenario"])}
-    c = compare_options(CITY, [car1["route_id"], by_profile(r2)["metro"]["route_id"]], world=snap.at(minute=180), cache=cache)
+    c = compare_options(CITY, [car1["route_id"], by_profile(r2)["metro"]["route_id"]], world=snap.at(minute=780), cache=cache)
     assert c["compared"][0]["total_time_min"] == car1["total_time_min"]   # exact value the user saw
     assert len(c["revisions"]) == 2 and "warning" in c

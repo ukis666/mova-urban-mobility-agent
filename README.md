@@ -5,9 +5,9 @@ a user describes a journey in natural language; a local **Qwen3-4B** model (via 
 and calls tools on a student-developed **MCP server** through a real **MCP client**, evaluates
 route alternatives computed by deterministic engines, and explains its recommendation.
 
-> **Status:** Phase 3 complete — full fictional city (138-node irregular road graph, 32 POIs,
-> 5 bus and 2 metro lines), simulation clock and seeded time-dependent traffic, on top of the
-> Phase 1 MCP vertical slice. The full transport cost model (Phase 4) is not built yet. See
+> **Status:** Phase 4 complete — full fictional city, simulation clock and seeded
+> time-dependent traffic, and transport economics (car costs, fares, schedules, reliability) on
+> top of the Phase 1 MCP vertical slice. Phase 5 (agent behaviour) is next. See
 > `docs/project_state/PROJECT_STATE.md`.
 
 ## Features
@@ -19,6 +19,11 @@ route alternatives computed by deterministic engines, and explains its recommend
   weekday/weekend and peak traffic profiles per road with bounded seeded variation; Generate New
   Scenario; scenario ID, seed and revision shown and attached to every route result; fixed-seed
   Demo and Test modes. Routes react to traffic at the time each road is entered (metro does not).
+- Transport economics: car cost = base fuel + congestion fuel + operating cost + parking (with
+  access and parking time); bus and metro fares with an explicit transfer discount; service
+  hours and peak/evening/weekend frequencies; delay risk and reliability; categories fastest,
+  cheapest, cheapest motorised, most reliable, fewest transfers, least walking, best match for a
+  stated preference. Every option has a cost breakdown that sums exactly to its total.
 - Single dashboard: interactive SVG city map with traffic colours and the selected route (left);
   chat with the local Qwen3-4B assistant (right); route comparison table; separate **MCP execution
   trace** (tool, arguments, status, duration, structured result).

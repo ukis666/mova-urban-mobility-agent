@@ -206,3 +206,51 @@ Decision:
   evaluate the same scenario at another time (what-if, flagged `what_if: true`); the grounding
   guard rejects them unless the user mentioned that time/day.
 
+## D-019 — Transport economics model (2026-12-09)
+
+All coefficients are fictional, in simulated credits (cr), defined in `scripts/build_city.py`
+(`CAR_COST_MODEL`, `PARKING_BY_KIND`, `TRANSIT_RULES`) and applied by `mova/domain/economics.py`.
+
+- **Car cost** = base fuel (7.0 l/100 km × 3.0 cr/l) + congestion fuel (0.03 l per minute of
+  traffic delay × 3.0 cr/l) + operating cost (0.55 cr/km) + destination parking (by destination
+  type, e.g. city centre 6.0, university 5.0, hospital 4.0, residential permit 1.0, default 2.5).
+  Components are rounded first, so the breakdown always sums to the total. **Car time** adds
+  2 min origin access and the destination's parking-access time (1–7 min). More traffic on the
+  same road route never lowers time, fuel or cost (tested on a fixed path).
+- **Transit fares:** bus 2.0, metro 3.5 per boarding; every later boarding within 60 min gets a
+  50 % transfer discount, shown as `transfer_discount_credits`.
+- **Service:** 05:30–00:30; effective headway = line headway × period factor (weekday peaks 0.8,
+  evening 1.5, late evening / after midnight 2.0, weekend daytime 1.25); waiting = headway / 2 at
+  the boarding time; no transit between 00:30 and 05:30.
+- **Delay risk** (possible extra minutes, an estimate, not a guarantee): car 0.5 × traffic delay;
+  bus 0.8 × traffic delay + 0.15 × headway; metro 0.03 × ride minutes + 0.3 per boarding; walking
+  0. Reliability = risk / total time: < 0.05 high, < 0.15 medium, otherwise low.
+- **Categories:** fastest, cheapest, cheapest motorised, cheapest public transport, most
+  reliable, fewest transfers, least walking, least traffic exposure (all options and feasible
+  options), plus `best_match_route_id` for an optional stated `preference`.
+- Calibration is static; no cost is adjusted to force a recommendation. Effects that emerge from
+  the engine (tested): weekday peak → bus + metro fastest home → university; midday → car
+  fastest but dearest; 2.5-credit budget → bus; short trip → walk; night → car or walk only.
+  The car is dearer than the cheapest transit option for 954 of 972 location pairs (Demo state).
+- `fare_credits` keeps its name for compatibility; it is the total trip cost of an option.
+
+## D-020 — Argument completion and answer grounding check (2026-12-09)
+
+Real-model testing showed the 4B model (a) inventing route arguments, (b) leaving out a budget
+the user stated, which presented an over-budget car as viable, and (c) once answering a route
+question with invented numbers and no route tool call. Guards in `mova/agent/` (they validate
+arguments and answers; the model still chooses every tool call):
+
+- Arguments the user never stated (D-013 rules, plus `departure_time` only with an explicit
+  departure cue, `departure_day` and `preference`) are **removed and the call is executed**; the
+  observation and trace list them. This replaces the earlier reject-and-retry, which led to
+  repeated identical rejected calls. Calls differing only by `preference` count as duplicates.
+- Hard constraints stated explicitly in the latest user message (budget, deadline, walking
+  limit, transfers; English and Turkish patterns) that the model did not pass are **added**;
+  the trace shows "added stated constraints ...".
+- **Answer check:** clock times and numbers with time, cost or distance units in the final
+  answer must appear in the turn's evidence (tool results, user messages, earlier answers;
+  usual roundings allowed). Otherwise the answer is not sent and the model gets one correction
+  request (tools still available); leftovers are reported as `grounding_warnings`. Shown in the
+  trace as `answer_check` (not an MCP call). Full structured answer validation remains Phase 5.
+

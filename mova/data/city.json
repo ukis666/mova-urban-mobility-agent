@@ -2395,7 +2395,7 @@
    "name": "Bus 1 (Maple - University)",
    "mode": "bus",
    "headway_min": 10,
-   "fare_credits": 2.5,
+   "fare_credits": 2.0,
    "dwell_min": 0.5,
    "stops": [
     "p_maple_residences",
@@ -2452,7 +2452,7 @@
    "name": "Bus 2 (Terminal - Harbor Pier)",
    "mode": "bus",
    "headway_min": 12,
-   "fare_credits": 2.5,
+   "fare_credits": 2.0,
    "dwell_min": 0.5,
    "stops": [
     "p_bus_terminal",
@@ -2513,7 +2513,7 @@
    "name": "Bus 3 (Hillcrest - Hospital)",
    "mode": "bus",
    "headway_min": 15,
-   "fare_credits": 2.5,
+   "fare_credits": 2.0,
    "dwell_min": 0.5,
    "stops": [
     "p_hillcrest_residences",
@@ -2571,7 +2571,7 @@
    "name": "Bus 4 (South Shore)",
    "mode": "bus",
    "headway_min": 15,
-   "fare_credits": 2.5,
+   "fare_credits": 2.0,
    "dwell_min": 0.5,
    "stops": [
     "p_maple_residences",
@@ -2618,7 +2618,7 @@
    "name": "Bus 5 (Campus Shuttle)",
    "mode": "bus",
    "headway_min": 12,
-   "fare_credits": 2.5,
+   "fare_credits": 2.0,
    "dwell_min": 0.5,
    "stops": [
     "p_harbor_mall",
@@ -2675,7 +2675,7 @@
    "name": "Metro Line M1",
    "mode": "metro",
    "headway_min": 6,
-   "fare_credits": 4.0,
+   "fare_credits": 3.5,
    "dwell_min": 0.5,
    "stops": [
     "p_maple_station",
@@ -2691,7 +2691,7 @@
    "name": "Metro Line M2",
    "mode": "metro",
    "headway_min": 8,
-   "fare_credits": 4.0,
+   "fare_credits": 3.5,
    "dwell_min": 0.5,
    "stops": [
     "p_westgate_station",
@@ -2703,18 +2703,227 @@
   }
  ],
  "car": {
-  "fuel_credits_per_km": 0.3,
-  "parking_credits": {
-   "default": 2.0,
-   "p_maple_residences": 0.0,
-   "p_hillcrest_residences": 0.0,
-   "p_university": 5.0,
-   "p_hospital": 4.0,
-   "p_central_square": 6.0,
-   "p_harbor_mall": 0.0,
-   "p_city_library": 3.0,
-   "p_city_hall": 4.0,
-   "p_science_museum": 4.0
+  "fuel_consumption_l_per_100km": 7.0,
+  "congestion_extra_l_per_delay_min": 0.03,
+  "fuel_price_credits_per_l": 3.0,
+  "operating_cost_credits_per_km": 0.55,
+  "origin_access_min": 2.0,
+  "parking": {
+   "default": {
+    "credits": 2.5,
+    "access_min": 4.0
+   },
+   "p_maple_residences": {
+    "credits": 1.0,
+    "access_min": 1.0,
+    "kind": "residential"
+   },
+   "p_hillcrest_residences": {
+    "credits": 1.0,
+    "access_min": 1.0,
+    "kind": "residential"
+   },
+   "p_university": {
+    "credits": 5.0,
+    "access_min": 6.0,
+    "kind": "university"
+   },
+   "p_hospital": {
+    "credits": 4.0,
+    "access_min": 5.0,
+    "kind": "hospital"
+   },
+   "p_central_square": {
+    "credits": 6.0,
+    "access_min": 7.0,
+    "kind": "city_centre"
+   },
+   "p_market_square": {
+    "credits": 3.0,
+    "access_min": 4.0,
+    "kind": "landmark"
+   },
+   "p_harbor_mall": {
+    "credits": 1.0,
+    "access_min": 4.0,
+    "kind": "shopping_centre"
+   },
+   "p_riverside_park": {
+    "credits": 2.0,
+    "access_min": 3.0,
+    "kind": "park"
+   },
+   "p_tech_park": {
+    "credits": 4.0,
+    "access_min": 5.0,
+    "kind": "workplace"
+   },
+   "p_bus_terminal": {
+    "credits": 2.0,
+    "access_min": 3.0,
+    "kind": "bus_terminal"
+   },
+   "p_old_bridge": {
+    "credits": 3.0,
+    "access_min": 4.0,
+    "kind": "landmark"
+   },
+   "p_city_library": {
+    "credits": 3.0,
+    "access_min": 4.0,
+    "kind": "library"
+   },
+   "p_city_hall": {
+    "credits": 4.0,
+    "access_min": 5.0,
+    "kind": "civic"
+   },
+   "p_science_museum": {
+    "credits": 4.0,
+    "access_min": 5.0,
+    "kind": "museum"
+   },
+   "p_stadium": {
+    "credits": 5.0,
+    "access_min": 6.0,
+    "kind": "stadium"
+   },
+   "p_botanical_garden": {
+    "credits": 2.0,
+    "access_min": 3.0,
+    "kind": "park"
+   },
+   "p_harbor_pier": {
+    "credits": 3.0,
+    "access_min": 4.0,
+    "kind": "pier"
+   },
+   "p_westgate_shops": {
+    "credits": 1.5,
+    "access_min": 3.0,
+    "kind": "shopping"
+   },
+   "p_south_shore_school": {
+    "credits": 2.5,
+    "access_min": 3.0,
+    "kind": "school"
+   },
+   "p_eastfield_clinic": {
+    "credits": 2.5,
+    "access_min": 3.0,
+    "kind": "clinic"
+   },
+   "p_factory_quarter": {
+    "credits": 4.0,
+    "access_min": 5.0,
+    "kind": "workplace"
+   },
+   "p_campus_gate": {
+    "credits": 3.0,
+    "access_min": 4.0,
+    "kind": "landmark"
+   },
+   "p_maple_station": {
+    "credits": 2.0,
+    "access_min": 3.0,
+    "kind": "metro_station"
+   },
+   "p_riverside_station": {
+    "credits": 2.0,
+    "access_min": 3.0,
+    "kind": "metro_station"
+   },
+   "p_park_station": {
+    "credits": 2.0,
+    "access_min": 3.0,
+    "kind": "metro_station"
+   },
+   "p_eastfield_station": {
+    "credits": 2.0,
+    "access_min": 3.0,
+    "kind": "metro_station"
+   },
+   "p_westgate_station": {
+    "credits": 2.0,
+    "access_min": 3.0,
+    "kind": "metro_station"
+   },
+   "p_harbor_station": {
+    "credits": 2.0,
+    "access_min": 3.0,
+    "kind": "metro_station"
+   },
+   "p_pier_station": {
+    "credits": 2.0,
+    "access_min": 3.0,
+    "kind": "metro_station"
+   }
+  }
+ },
+ "transit_rules": {
+  "fares": {
+   "_comment": "Each boarding pays the line fare; every boarding after the first within the transfer window gets the transfer discount (rate x that line's fare).",
+   "transfer_discount_rate": 0.5,
+   "transfer_window_min": 60
+  },
+  "service": {
+   "_comment": "Lines run between start and end (end after midnight). Waiting time = headway x period factor / 2 at the boarding time. First matching period wins.",
+   "start": "05:30",
+   "end": "00:30",
+   "headway_periods": [
+    {
+     "name": "weekday morning peak",
+     "days": "weekday",
+     "from": "07:00",
+     "to": "10:00",
+     "factor": 0.8
+    },
+    {
+     "name": "weekday evening peak",
+     "days": "weekday",
+     "from": "16:30",
+     "to": "19:00",
+     "factor": 0.8
+    },
+    {
+     "name": "late evening",
+     "days": "all",
+     "from": "23:00",
+     "to": "24:00",
+     "factor": 2.0
+    },
+    {
+     "name": "after midnight",
+     "days": "all",
+     "from": "00:00",
+     "to": "00:30",
+     "factor": 2.0
+    },
+    {
+     "name": "evening",
+     "days": "all",
+     "from": "20:00",
+     "to": "23:00",
+     "factor": 1.5
+    },
+    {
+     "name": "weekend daytime",
+     "days": "weekend",
+     "from": "05:30",
+     "to": "20:00",
+     "factor": 1.25
+    }
+   ]
+  },
+  "delay_risk": {
+   "_comment": "Possible extra minutes beyond the estimate (simulation estimate, not a guarantee). reliability: risk/total < 0.05 high, < 0.15 medium, else low.",
+   "car_per_traffic_delay_min": 0.5,
+   "bus_per_traffic_delay_min": 0.8,
+   "bus_share_of_headway": 0.15,
+   "metro_per_ride_min": 0.03,
+   "metro_per_boarding_min": 0.3,
+   "high_below": 0.05,
+   "medium_below": 0.15
   }
  },
  "locations": [
