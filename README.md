@@ -58,6 +58,23 @@ Then open <http://127.0.0.1:8765>. If PowerShell blocks the script, run
 
 The Ollama server must be running (start the Ollama desktop app, or run `ollama serve`).
 `run_mova.bat` checks this and the model before starting, and prints what to fix.
+If the model is missing, download it once with `ollama pull qwen3:4b-instruct` (about 2.5 GB).
+
+Stop MOVA with Ctrl+C in its window, or from another window:
+
+```powershell
+.\stop_mova.bat
+```
+
+Step by step from a fresh copy (e.g. the extracted `MOVA_Source.zip`):
+
+1. Install Python 3.11 and Ollama for Windows; start Ollama.
+2. `ollama pull qwen3:4b-instruct`
+3. In the extracted `MOVA` folder: `.\scripts\setup_windows.ps1` (creates `.venv`, installs the
+   pinned dependencies, checks Ollama and the model).
+4. `.un_mova.bat` and open <http://127.0.0.1:8765>. The first answer can take longer while the
+   model loads; later answers take about 2–25 s (multi-turn replanning up to about 50 s).
+5. `.\stop_mova.bat` (or Ctrl+C) to stop.
 
 ## Tests
 

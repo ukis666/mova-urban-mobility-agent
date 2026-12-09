@@ -84,4 +84,44 @@ def unsupported_claims(reply: str, routes: dict | None, resolve_statuses: list[s
             bad.append(f"'only option' claim, but {n} options meet the constraints")
     if _UNKNOWN_PLACE_RE.search(reply or "") and not any(s in ("not_found", "ambiguous") for s in resolve_statuses):
         bad.append("place declared unknown without a resolve_location check")
-    return bad
+    return bad + category_claim_errors(reply, routes)
+
+
+_CATEGORY_RE = re.compile(r"\b(fastest|quickest|cheapest|most reliable|least walking|fewest transfers)\b", re.I)
+_CATEGORY_KEYS = {"fastest": "fastest", "quickest": "fastest", "cheapest": "cheapest",
+                  "most reliable": "most_reliable", "least walking": "least_walking",
+                  "fewest transfers": "fewest_transfers"}
+
+
+def category_claim_errors(reply: str, routes: dict | None) -> list[str]:
+    """'<option> is the fastest / cheapest / most reliable ...' must match the route summary.
+
+    A claim is accepted when the named option holds that category among all options, among the
+    options meeting the constraints, or (for cheapest) among motorised or public-transport options.
+    Only the text right after an option label is attributed to it (English answers)."""
+    if not routes or not reply:
+        return []
+    opts = routes.get("options", [])
+    s = routes.get("summary") or {}
+    labels = sorted({o["label"] for o in opts}, key=len, reverse=True)
+    if not labels:
+        return []
+    label_re = re.compile(r"(?<![\w+])(" + "|".join(re.escape(lb) for lb in labels) + r")(?!\s*\+)", re.I)
+    hits = list(label_re.finditer(reply))
+    by_label = {}
+    for o in opts:
+        by_label.setdefault(o["label"].lower(), set()).add(o["route_id"])
+    bad: list[str] = []
+    for i, m in enumerate(hits):
+        end = hits[i + 1].start() if i + 1 < len(hits) else len(reply)
+        window = reply[m.end():min(end, m.end() + 70)]
+        window = re.split(r"(?<!\d)\.|\.(?!\d)|[;\n]", window)[0]   # sentence end, not a decimal point
+        for c in _CATEGORY_RE.findall(window):
+            key = _CATEGORY_KEYS[c.lower()]
+            holders = {s.get(f"{key}_route_id"), s.get(f"{key}_valid_route_id")}
+            if key == "cheapest":
+                holders |= {s.get("cheapest_motorised_route_id"), s.get("cheapest_motorised_valid_route_id"),
+                            s.get("cheapest_transit_route_id")}
+            if not (by_label.get(m.group(1).lower(), set()) & holders):
+                bad.append(f"'{m.group(1)}' called {c.lower()}, which the route results do not support")
+    return list(dict.fromkeys(bad))

@@ -160,3 +160,20 @@ def test_claim_checks_only_option_and_unknown_place():
     assert unsupported_claims("There is no such location as the Moon Base.", None, [])
     assert not unsupported_claims("There is no such location as the Moon Base.", None, ["not_found"])
     assert unsupported_claims("Ay Üssü bulunamadı.", None, ["resolved"])
+
+
+def test_category_claims_match_route_summary():
+    from mova.agent.answer_check import category_claim_errors
+    r = calculate_options(CITY, "loc_home", "loc_university", world=make_world().snapshot())
+    s = {k: v for k, v in r["summary"].items()}
+    lab = {o["route_id"]: o["label"] for o in r["options"]}
+    fastest, rel = lab[s["fastest_route_id"]], lab[s["most_reliable_route_id"]]
+    assert not category_claim_errors(f"{fastest} is the fastest option. {rel} is the most reliable.", r)
+    wrong = next(l for l in lab.values() if l not in (fastest,) and l != lab[s["fastest_valid_route_id"]])
+    assert category_claim_errors(f"{wrong} is the fastest way to get there.", r)
+    car = next(o for o in r["options"] if o["modes"] == ["car"])
+    assert car["route_id"] not in (s["most_reliable_route_id"], s["fastest_route_id"])
+    errs = category_claim_errors("The Car option (21.4 min) is the fastest and most reliable under current conditions.", r)
+    assert any("fastest" in e for e in errs) and any("most reliable" in e for e in errs)
+    # 'Walk + Metro' must not be attributed to 'Walk'
+    assert not category_claim_errors("Walk + Metro Line M1 costs 3.5 credits; Walk is the cheapest.", r)
