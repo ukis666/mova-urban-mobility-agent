@@ -80,9 +80,18 @@ tool returns `ok: false`.
 
 ## 5. Data and determinism
 
-- City topology is fixed data (`mova/data/sample_city.json` in Phase 1; a ~100–150-node city in
-  Phase 2). Traffic will vary by seeded scenario in Phase 3; Phase 1 uses one fixed sample
-  traffic snapshot (labelled as such).
+- City topology is fixed data: `mova/data/city.json`, generated deterministically by
+  `scripts/build_city.py` from hand-authored road polylines (138 nodes, 170 road edges, 34 named
+  roads, 32 POIs + configurable home, 5 bus lines, 2 metro lines, river with 5 bridges). The
+  builder computes every road crossing as an intersection node, joins T-junctions, attaches POIs
+  to roads and routes bus lines along streets; `City.validate()` re-checks connectivity, bus
+  segment continuity and that no two road edges cross without a shared node.
+- Home is configurable: `simulation.home_location_id` in the data, overridable with
+  `MOVA_HOME_LOCATION` (e.g. `loc_hillcrest_residences`); it becomes location `loc_home`.
+- Traffic is still one fixed snapshot (labelled as such); Phase 3 adds the seeded clock model.
+- The dashboard map is SVG rendered from the MCP resource `mova://city/map` (roads, transit
+  paths, river/park/water areas, district labels). Strokes and labels keep a constant screen size;
+  labels are decluttered by priority; zoom/pan/reset and layer toggles are client-side only.
 - Simulated fares are "credits", not real prices.
 
 ## 6. Repository layout

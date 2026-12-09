@@ -1,14 +1,13 @@
 # RESUME
 
-- **Current phase / subtask:** LLM performance optimisation DONE (PASS) → **Phase 2 in progress**
-  (approved by the user on 2026-12-09; stop after Phase 2 and wait for approval of Phase 3).
-- **Last verified checkpoint:** optimisation — `qwen3:4b-instruct`, Ollama Vulkan, ctx 8192,
-  temp 0.2; acceptance 7/7 PASS in 45 s
-  (`docs/test_results/benchmarks/acceptance_20261209_155532_instruct_ctx8k_t02_final.md`);
-  `pytest -q` 39 passed. Summary: `docs/test_results/benchmarks/BENCHMARK_SUMMARY.md`.
-- **Latest commit:** `git log --oneline -3` — "perf: switch to qwen3:4b-instruct and compact model
-  observations".
-- **Working tree:** verify with `git status`.
+- **Current phase / subtask:** Phase 2 complete (PASS). **Stopped — waiting for user approval to
+  start Phase 3.** Approval policy: one phase per approval (brief §13.1).
+- **Last verified checkpoint:** Phase 2 — `pytest -q` 50 passed; real-model acceptance 7/7 on the
+  new city (`docs/test_results/phase2/`); dashboard checked in the browser.
+- **Latest commit:** `git log --oneline -3` — "feat: add full city graph and interactive map"
+  on top of `0063911` (LLM optimisation).
+- **Working tree:** clean after the Phase 2 commit (verify with `git status`).
+- **Model config:** `qwen3:4b-instruct`, think off, ctx 8192, temp 0.2 (D-012).
 - **Blockers:** none.
 
 ## How to resume (PowerShell, project root)
@@ -22,11 +21,12 @@ git status
 
 ## Exact next action
 
-Phase 2 (approved): replace `mova/data/sample_city.json` with a stable irregular
-city (~100–150 nodes, ~20 POIs, named roads/districts), extend `mova/domain/city.py` validation
-(connectivity, reachability of all POIs), keep `routing.py` deterministic (Dijkstra/A*), extend
-the SVG map (zoom/pan already present), and add graph tests. Keep the MCP tool contract stable
-(location IDs, route IDs, error codes) so Phase 1 tests keep passing.
+After the user approves Phase 3 (brief §6 and §13.4): add a simulation clock and seeded traffic
+model in `mova/domain/` (road baseline × day type × time-of-day profile × bounded seeded noise,
+ASD Avenue +40–60 % on weekday mornings), a scenario object with ID, seed and revision kept by the
+MCP server (persisted so a browser refresh does not change it), MCP tools/resources for the clock
+and Generate New Scenario, dashboard clock controls, and reproducibility tests. Edit the city
+spec only in `scripts/build_city.py` and re-run it.
 
 ## Optional: attribution correction (only with explicit user approval)
 

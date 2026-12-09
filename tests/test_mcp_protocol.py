@@ -78,6 +78,8 @@ async def test_structured_errors_over_mcp(mcp):
 @with_mcp
 async def test_dashboard_resources(mcp):
     m = await mcp.read_resource_json("mova://city/map")
-    assert len(m["nodes"]) == 12 and m["roads"] and m["transit_lines"]
+    assert 100 <= len(m["nodes"]) <= 150 and m["roads"] and m["transit_lines"]
+    assert m["map"]["river"]["points"] and m["map"]["areas"] and m["map"]["districts"]
+    assert all(len(ln["path"]) >= len(ln["stops"]) for ln in m["transit_lines"])
     ctx = await mcp.read_resource_json("mova://simulation/context")
     assert ctx["time"] == "08:15"

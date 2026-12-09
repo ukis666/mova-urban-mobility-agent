@@ -43,24 +43,54 @@ body { display: flex; flex-direction: column; height: 100vh; }
 .card-head .sub { font-size: 12px; color: var(--muted); }
 .badge { font-size: 10px; font-weight: 600; background: #eef2ff; color: var(--brand); padding: 2px 6px; border-radius: 6px; margin-left: 6px; vertical-align: middle; }
 
-.map-card { flex: 1.4 1 0; }
+.map-card { flex: 2.3 1 0; }
 .legend { display: flex; gap: 12px; font-size: 11px; color: var(--muted); margin-left: auto; flex-wrap: wrap; }
 .legend .sw { display: inline-block; width: 16px; height: 4px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
 .sw.light { background: var(--light); } .sw.moderate { background: var(--moderate); } .sw.heavy { background: var(--heavy); }
-.sw.metro { background: repeating-linear-gradient(90deg, var(--metro) 0 5px, transparent 5px 8px); }
 .sw.route { background: var(--route); height: 6px; }
-.map-wrap { position: relative; flex: 1 1 0; min-height: 0; }
-#map { position: absolute; inset: 0; width: 100%; height: 100%; background: #f8faf7; border-radius: 0 0 12px 12px; cursor: grab; }
+.sw.m1 { background: #d81b60; height: 5px; } .sw.m2 { background: #1e88e5; height: 5px; }
+.sw.bus { background: repeating-linear-gradient(90deg, #e07b00 0 6px, #c2185b 6px 12px, #00897b 12px 18px); height: 3px; }
+.map-wrap { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; }
+#map { position: absolute; inset: 0; width: 100%; height: 100%; background: #f2efe6; border-radius: 0 0 12px 12px; cursor: grab; user-select: none; }
 #map.dragging { cursor: grabbing; }
 .map-hint { position: absolute; right: 10px; bottom: 8px; font-size: 11px; color: var(--muted); background: rgba(255,255,255,.85); padding: 2px 6px; border-radius: 6px; pointer-events: none; }
+.map-tools { position: absolute; left: 10px; top: 10px; display: flex; flex-direction: column; gap: 4px; }
+.map-tools button { width: 30px; height: 30px; border: 1px solid var(--line); background: #fff; border-radius: 8px; font-size: 17px; line-height: 1; cursor: pointer; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.map-tools button:hover { border-color: var(--brand); color: var(--brand); }
+.map-layers { position: absolute; right: 10px; top: 10px; display: flex; gap: 8px; background: rgba(255,255,255,.92); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; font-size: 11.5px; }
+.layer-toggle { display: flex; align-items: center; gap: 3px; cursor: pointer; color: var(--ink); }
+/* map layers */
+.area-park { fill: #cfe8c4; stroke: #a9d39a; stroke-width: 6; }
+.area-water { fill: #b9d9ee; stroke: #9cc6e3; stroke-width: 6; }
+.area-plaza { fill: #e7e1d3; stroke: #d4cbb6; stroke-width: 4; }
+.river { stroke: #a9d0ea; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.road-case { stroke: #b9b3a6; stroke-linecap: round; }
+.road-case.bridge { stroke: #5d6575; }
 .road { stroke-linecap: round; fill: none; }
-.road-label { font-size: 30px; fill: #8a93a6; font-style: italic; pointer-events: none; }
-.node-label { font-size: 44px; fill: var(--ink); font-weight: 600; paint-order: stroke; stroke: #f8faf7; stroke-width: 10px; pointer-events: none; }
-.metro-line { stroke: var(--metro); stroke-width: 7; stroke-dasharray: 22 12; fill: none; opacity: .75; }
-.route-main { stroke: var(--route); stroke-width: 16; fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: .85; }
-.route-alt { stroke: var(--route); stroke-width: 8; fill: none; stroke-dasharray: 4 18; stroke-linecap: round; opacity: .35; }
+#map.hide-traffic .road { stroke: #ffffff !important; }
+.bus-line { fill: none; stroke-width: 2.2; stroke-dasharray: 7 5; opacity: .85; stroke-linejoin: round; }
+.metro-case { fill: none; stroke: #fff; stroke-width: 7; stroke-linejoin: round; opacity: .9; }
+.metro-line { fill: none; stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; }
+#map.hide-bus .layer-bus, #map.hide-metro .layer-metro, #map.hide-labels .layer-labels { display: none; }
+.lbl text { font-size: 12px; fill: var(--ink); paint-order: stroke; stroke: rgba(242,239,230,.92); stroke-width: 3.5px; pointer-events: none; }
+.lbl.district text { font-size: 13px; fill: #9a917c; letter-spacing: 2.5px; font-weight: 700; stroke-width: 3px; }
+.lbl.road-name text { font-size: 10.5px; fill: #5f6675; font-style: italic; }
+.lbl.road-name.avenue text { font-size: 11.5px; font-weight: 600; fill: #464d5c; }
+.lbl.poi-label text { font-size: 12px; font-weight: 650; }
+.lbl.poi-label.home text { font-size: 13px; fill: #1f4fd1; font-weight: 800; }
+.poi-dot { stroke: #fff; stroke-width: 2; }
+.poi-glyph { font-size: 10px; font-weight: 800; fill: #fff; pointer-events: none; }
+.poi-glyph.small { font-size: 8px; }
+.home-marker { fill: #1f4fd1; stroke: #fff; stroke-width: 2.5; }
+.bus-stop { fill: #e07b00; stroke: #fff; stroke-width: 1.5; }
+.route-case { stroke: #fff; stroke-width: 11; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.route-main { stroke: var(--route); stroke-width: 6.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.route-main.mode-walk { stroke: #1f4fd1; stroke-dasharray: 1 10; stroke-width: 6; }
+.route-main.mode-car { stroke: #263238; }
+.route-alt { stroke: #1f4fd1; stroke-width: 3; fill: none; stroke-dasharray: 3 7; stroke-linecap: round; opacity: .45; }
+.pin { stroke: #fff; stroke-width: 2.5; } .pin-a { fill: #2e7d32; } .pin-b { fill: #c62828; }
 
-.routes-card { flex: 1 1 0; }
+.routes-card { flex: 1 1 0; min-height: 170px; }
 .table-wrap { overflow: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }

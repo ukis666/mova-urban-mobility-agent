@@ -19,8 +19,10 @@ Do not repeat completed work. Never discard another agent's uncommitted changes.
 
 ## 2. Phase gate
 
-Work proceeds in phases 0–6 defined in the brief (§6). **Do not start a new phase without
-explicit user approval.** `CURRENT_PHASE.md` states which phase is approved.
+Work proceeds in phases 0–6 defined in the brief (§6) and the agreed addendum (§13).
+**One phase per approval:** do not start a new phase without explicit user approval. Inside an
+approved phase work autonomously; at its end update the state files, commit, push, report and
+stop. `CURRENT_PHASE.md` states which phase is approved.
 
 ## 3. Hard rules
 

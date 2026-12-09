@@ -48,6 +48,8 @@ class Segment:
     fare: float = 0.0
     traffic_delay_min: float = 0.0
     road: str | None = None
+    via: tuple[str, ...] = ()          # intermediate road nodes passed (bus rides)
+    roads: tuple[str, ...] = ()        # road names passed (bus rides)
 
 
 @dataclass(order=True)
@@ -93,11 +95,21 @@ def _neighbours(city: City, state: tuple, modes: set[str]):
             if 0 <= j < len(line.stops):
                 nxt = line.stops[j]
                 if line.mode == "bus":
-                    road = city.road_between(node, nxt)
-                    free = road.length_m / (_car_speed(city, road.road_class) * float(city.speeds["bus_factor_of_car"]))
-                    t = free * city.traffic_factor(road)
-                    seg = Segment("ride", node, nxt, line=line.id, distance_m=road.length_m,
-                                  time_min=t + line.dwell_min, traffic_delay_min=t - free, road=road.name)
+                    hop = line.segments[min(idx, j)]
+                    hop = hop if j > idx else tuple(reversed(hop))
+                    free = t = dist = 0.0
+                    names: list[str] = []
+                    for u, v in zip(hop, hop[1:]):
+                        road = city.road_between(u, v)
+                        f = road.length_m / (_car_speed(city, road.road_class) * float(city.speeds["bus_factor_of_car"]))
+                        free += f
+                        t += f * city.traffic_factor(road)
+                        dist += road.length_m
+                        if road.name not in names:
+                            names.append(road.name)
+                    seg = Segment("ride", node, nxt, line=line.id, distance_m=dist,
+                                  time_min=t + line.dwell_min, traffic_delay_min=t - free,
+                                  via=tuple(hop[1:-1]), roads=tuple(names))
                 else:  # metro: independent of road traffic
                     dist = metro_segment_length(city, node, nxt)
                     seg = Segment("ride", node, nxt, line=line.id, distance_m=dist,
@@ -180,12 +192,15 @@ def _build_legs(city: City, segs: list[Segment], dest: str) -> list[dict]:
                    "fare_credits": s.fare, "traffic_delay_min": 0.0, "roads": []}
         elif s.kind == "ride":
             cur["to"] = s.to
+            cur["path"].extend(s.via)
             cur["path"].append(s.to)
+            cur.setdefault("stops", [cur["from"]]).append(s.to)
             cur["distance_m"] += s.distance_m
             cur["time_min"] += s.time_min
             cur["traffic_delay_min"] += s.traffic_delay_min
-            if s.road and s.road not in cur["roads"]:
-                cur["roads"].append(s.road)
+            for name in (s.roads or ((s.road,) if s.road else ())):
+                if name not in cur["roads"]:
+                    cur["roads"].append(name)
         elif s.kind == "alight":
             close()
     close()

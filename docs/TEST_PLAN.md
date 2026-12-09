@@ -33,7 +33,26 @@ Saved files never contain the model's `thinking` field (the runner asserts this)
 Global checks for every scenario: final answer contains no `<think>`/`</think>`; no `thinking` key
 in persisted results; loop terminates within `MAX_STEPS`.
 
-## 3. Later phases (planned, from brief §10)
+## 3. Phase 2 tests (city graph and map) — `tests/test_city_graph.py`
+
+| Test | Checks |
+|---|---|
+| size and structure targets | 100–150 nodes, ≥ 20 POIs, ≥ 8 districts, all road classes, ≥ 25 named roads, ≥ 3 bus and ≥ 1 metro lines |
+| not a grid | ≥ 15 distinct edge bearings; ≥ 20 T- and ≥ 3 X-intersections |
+| connectivity / reachability | every node and every location reachable from home |
+| visual crossings | no two road edges cross without a shared node |
+| river | only bridge roads cross the river; ≥ 4 bridges |
+| bus lines | every bus path edge is an existing road |
+| routes from home | a route exists from home to every location |
+| route geometry | leg paths follow roads (walk/car/bus) or stations (metro); legs connect |
+| leg distances | leg distance equals the sum of its road lengths |
+| configurable home | alternative home works; unknown home rejected |
+| map payload | river, areas, districts, bbox and transit paths present |
+
+Plus the 7 real-model acceptance scenarios re-run on the new city
+(`docs/test_results/phase2/`) and a manual dashboard check (zoom, pan, reset, route display).
+
+## 4. Phase 3–6 tests (planned; brief §10 and addendum §13.6)
 
 Same-seed reproducibility, different-seed variation, weekday/weekend profiles, peak traffic, bus
 traffic sensitivity, metro independence, budget/deadline validation, follow-up context, tool

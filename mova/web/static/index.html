@@ -30,13 +30,26 @@
             <span><i class="sw light"></i>Light</span>
             <span><i class="sw moderate"></i>Moderate</span>
             <span><i class="sw heavy"></i>Heavy traffic</span>
-            <span><i class="sw metro"></i>Metro M1</span>
+            <span><i class="sw m1"></i>M1</span>
+            <span><i class="sw m2"></i>M2</span>
+            <span><i class="sw bus"></i>Bus lines</span>
             <span><i class="sw route"></i>Selected route</span>
           </div>
         </div>
         <div class="map-wrap">
           <svg id="map" role="img" aria-label="Map of the simulated city"></svg>
-          <div class="map-hint">Scroll to zoom · drag to pan · double-click to reset</div>
+          <div class="map-tools">
+            <button id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+            <button id="zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
+            <button id="zoom-reset" title="Show the whole city" aria-label="Reset view">⤢</button>
+          </div>
+          <div class="map-layers">
+            <label class="layer-toggle"><input type="checkbox" value="traffic" checked> Traffic</label>
+            <label class="layer-toggle"><input type="checkbox" value="bus" checked> Bus</label>
+            <label class="layer-toggle"><input type="checkbox" value="metro" checked> Metro</label>
+            <label class="layer-toggle"><input type="checkbox" value="labels" checked> Labels</label>
+          </div>
+          <div class="map-hint">Scroll or +/− to zoom · drag to pan · ⤢ or double-click to reset</div>
         </div>
       </div>
       <div class="card routes-card">

@@ -32,3 +32,20 @@ Append-only, newest last.
   added the commit convention to AGENTS.md §7 (D-011). Phase 0 commit trailer left as is
   (published history; correction procedure in RESUME.md).
 - Result: **PASS**. Stopped before Phase 2, awaiting user approval.
+
+## 2026-12-09 — LLM performance optimisation (user-directed, before Phase 2) — PASS
+- Pulled `qwen3:4b-instruct` (Instruct-2507); kept `qwen3:4b`. Measured backends: Ollama Vulkan
+  (in use), ROCm unsupported (CPU fallback), llama.cpp direct with/without flash attention.
+- Root cause of slowness: hidden reasoning tokens (thinking model) and super-linear prompt
+  processing with flash attention on this GPU. Fixes: instruct model, compact model observations,
+  ctx 8192, temp 0.2, keep-alive + warm-up, argument-grounding guard (D-012, D-013).
+- Acceptance 7/7 in 45.4 s (was 346.5 s); multi-tool ~15 s; simple 2–4 s. Commit `0063911`.
+
+## 2026-12-09 — Phase 2: city graph and interactive map — PASS
+- City generator `scripts/build_city.py` → `mova/data/city.json` (138 nodes, 170 edges, 34 named
+  roads, 32 POIs + home, 12 districts, river + 5 bridges, B1–B5, M1/M2). Planar by construction.
+- Bus rides follow street paths; configurable home; map payload with areas, river, districts and
+  transit paths; new SVG renderer (constant-size labels with declutter, zoom/pan/reset buttons,
+  layer toggles, coloured route legs, A/B pins).
+- Tests: 50 passed (11 new city-graph tests); real-model acceptance 7/7 (49.5 s); browser check.
+- Shared spec updated: brief §13 (agreed requirements addendum for Phases 3–6).

@@ -436,3 +436,128 @@ After reading this brief and inspecting the environment, report:
 7. Any genuine blocker requiring user input.
 
 Then execute **Phase 0 and Phase 1 only**. At the end, report implemented files, commit hash, exact tests/results, whether real Qwen3-4B MCP tool calling passed, known issues, and the next smallest action. **Stop and wait for user approval before Phase 2.**
+
+---
+
+## 13. Agreed requirements addendum (2026-12-09)
+
+Agreed with the user after Phase 1. These requirements **supplement and override** earlier
+sections where they differ. Implementation status lives in `docs/project_state/`.
+
+### 13.1 Phase approval policy
+- One phase per approval. Work autonomously inside an approved phase (no routine questions),
+  then update the state files, commit, push, report and **stop until the user approves the next
+  phase**. This applies to Phases 3, 4, 5 and 6.
+
+### 13.2 Local model and inference (done before Phase 2; see `docs/DECISIONS.md` D-012/D-013)
+- Default model `qwen3:4b-instruct` (Qwen3-4B Instruct-2507, non-thinking) via Ollama (Vulkan,
+  GPU). The Thinking variant `qwen3:4b` stays installed and selectable. No larger model without
+  explicit user approval.
+- Targets (warm model): simple requests < 5 s; multi-tool requests < 15 s preferred, 30 s upper
+  target; no model reloads between ordinary requests. Measure, never assume.
+- Never display, store or log reasoning; the chat shows only the final answer; the MCP trace
+  (tool names, arguments, results, timings) stays visible and separate.
+
+### 13.3 City (Phase 2)
+- 100–150 road nodes, ≥ 20 meaningful POIs, one configurable home, multiple districts; main
+  avenues, secondary roads, side streets, connectors, intersections, alternative routes, bus
+  stops and metro stations; irregular (not grid) geometry with blocks, parks, river, landmarks.
+- Visual road intersections must be graph intersections; every POI reachable; readable labels;
+  working zoom, pan and reset; routes drawn along real road/transit geometry; bus and metro
+  visually distinct; whole city visible on load without large empty margins or clipping.
+- No physics engine, 3D engine or external map service.
+
+### 13.4 Time and traffic (Phase 3)
+- Visible day and time; weekday/weekend differences; morning and evening peaks; per-road and
+  per-corridor profiles; play, pause, time advance and speed controls; Generate New Scenario;
+  visible scenario ID and seed; fixed-seed Demo Mode and Test Mode.
+- A new traffic realisation per fresh simulation session, composed of: road baseline ×
+  day-of-week × time-of-day profile × bounded seeded variation (+ optional disruptions).
+  Example: ASD Avenue ~40–60 % above baseline on weekday mornings 08:00–10:00 (intensity varies
+  by seed but stays inside the configured band).
+- No re-randomisation per tool call or browser refresh. Same seed + time + configuration → same
+  world state. Route results carry a scenario ID and **revision** so one planning request never
+  mixes incompatible traffic states.
+
+### 13.5 Transport economics (Phase 4)
+- Every mode needs real advantages and disadvantages; private cars must not dominate.
+- **Car** (normally the most expensive for comparable urban trips), transparent configurable
+  model: `car cost = base fuel (distance) + congestion fuel (delay) + destination parking +
+  vehicle operating cost (distance)`. More traffic on the same route never lowers fuel use or
+  cost; longer distance raises the distance components; heavy congestion raises time and fuel.
+  Include parking/access time. Show a cost breakdown. Document all coefficients. Calibrate so
+  cars are normally dearer than public transport, without dynamically manipulating costs to force
+  a recommendation.
+- **Bus:** cheap, congestion-sensitive, waiting time from frequency/headway, higher delay
+  variability at peaks, transparent fares.
+- **Metro:** dearer than bus, independent of road traffic on rail, predictable; walking access,
+  waiting, transfers and service schedules apply; can be fastest in heavy congestion.
+- **Walking:** free; time from distance and speed; unaffected by congestion; respects walking
+  limits and deadlines. No artificial walking fees.
+- **Multimodal:** walk+bus, walk+metro, walk+bus+metro, accounting for every leg, wait, walk,
+  transfer and fare; any transfer discount explicit in configuration and breakdown.
+- **Comparison categories:** fastest feasible, cheapest overall, cheapest motorised, most
+  reliable, fewest transfers, least walking, best match for stated preferences. Recommendations
+  must legitimately change with traffic, time and constraints (rush hour → metro may win; light
+  traffic → car fastest but dearer; tight budget → bus; short trip → walk; late night → reduced
+  transit) — as an emergent result of the engine.
+
+### 13.6 Numerical and logical consistency (mandatory, Phases 4–5)
+- Map, route engine, MCP results, comparison table and LLM answer use the **same authoritative
+  route data**; no separate calculations per component.
+- Each route has a stable ID and structured data: scenario ID and revision, departure and
+  arrival, total duration, legs, geometry, distance, walking distance, transfers, fare, fuel and
+  car-cost breakdown, traffic exposure, delay risk, satisfied and violated constraints. The UI
+  renders these values directly.
+- The assistant never invents times, fares, distances or arrivals; never presents a route that
+  violates a mandatory constraint as feasible; explains why and the trade-offs; separates
+  preferences from strict constraints; reports when nothing is feasible; asks when essential
+  information is ambiguous; keeps constraints across turns; distinguishes estimates from
+  guarantees; gives no unsupported on-time probabilities.
+- Structured response validation and deterministic rendering of critical numbers where
+  practical; on an inconsistent answer, a bounded correction attempt or a transparent grounded
+  fallback built from verified route data. Validation must not replace LLM tool selection.
+- Required automated tests: traffic monotonicity on the same road route; traffic-related car fuel
+  and cost; metro independence from road congestion; walking time/distance consistency; fare and
+  cost-component totals; arrival-time calculation; route connectivity; road-closure handling;
+  transfer counting; budget, deadline and walking-limit compliance; cheapest/fastest
+  classification; scenario reproducibility; different-seed variation; LLM grounding in MCP
+  results; UI/map/chat consistency; no-feasible-route handling; examples where the recommended
+  mode changes for a legitimate reason.
+
+### 13.7 Agent behaviour (Phase 5)
+- Keep and strengthen: natural-language requests, runtime MCP discovery, real MCP client–server
+  protocol, dynamic tool selection by the local LLM, evaluation of intermediate results,
+  observation-driven replanning, conversation/task state, bounded loops, termination and error
+  handling, meaningful final answers. No direct domain calls from the LLM; no fixed tool order.
+- Demonstrate all five academic categories (single-tool, multi-tool, decision on intermediate
+  results, no-tool, failed/invalid). Especially show a changed traffic condition or unavailable
+  transit service invalidating a previous route and the agent choosing another action.
+
+### 13.8 Dashboard
+- Single web app. Desktop: large map left, assistant right, route comparison and MCP history
+  panels, simulation day/time and scenario controls on top; map and chat synchronised.
+- No unnecessary horizontal scrolling; readable comparison values; loading/execution states;
+  no duplicate submissions; actionable errors; clear selected route; inspectable alternatives;
+  real model and MCP status; professional and responsive. English UI, docs, report and slides.
+
+### 13.9 Final deliverables (Phase 6)
+- `deliverables/`: `MOVA_Source.zip` (code, MCP client/server, tools, synthetic data,
+  dependency manifests, README, Windows setup/launch/shutdown scripts; no weights, venvs,
+  caches, secrets, logs or machine paths; verified by extracting into a clean folder and running
+  the documented procedure); LaTeX sources + `MOVA_Report.pdf` (≤ 5 pages, English, real
+  architecture/MCP integration/results/limitations, genuine screenshots, accurate references,
+  actual group contributions — labelled placeholders if unknown, reported as open items);
+  `MOVA_Presentation.pptx` + `.pdf` (≤ 3 slides, real screenshots, architecture, MCP agent
+  behaviour, measured results); `PRESENTATION_GUIDE.md` and `DEMO_SCRIPT.md` (≤ 5 minutes total:
+  launch commands, warm-up, fixed-seed demo, exact English prompts, expected tool calls, dynamic
+  decisions, timing, failure recovery, likely questions with answers; timed rehearsal recorded).
+- Genuine screenshots: dashboard, full map, traffic, multimodal comparison, car cost breakdown,
+  conversation, MCP history, dynamic replanning. Save real results, benchmarks and limitations.
+  Never fabricate.
+
+### 13.10 Git
+- Repository `https://github.com/ukis666/mova-urban-mobility-agent.git`; keep the attribution
+  settings (no AI co-author trailers, no promotional branding); keep licences and academic
+  disclosures; no history rewrites, no force-push, no credentials, personal data, model weights
+  or unnecessary generated files.

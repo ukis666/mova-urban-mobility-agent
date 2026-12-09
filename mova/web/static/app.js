@@ -9,6 +9,7 @@ const state = {
   selectedRouteId: null,
   view: null,
   baseView: null,
+  k: 1,
   turn: 0,
 };
 
@@ -70,6 +71,8 @@ async function loadHeader() {
 }
 
 // ---------------------------------------------------------------- map
+// Coordinates are metres (SVG user units). Strokes use non-scaling widths (screen pixels);
+// markers and labels live in groups re-scaled on every zoom so they keep a constant screen size.
 function svgEl(tag, attrs = {}, parent = null) {
   const el = document.createElementNS(SVG_NS, tag);
   for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
@@ -83,93 +86,245 @@ function trafficColor(f) {
   return "var(--heavy)";
 }
 
-const ROAD_WIDTH = { avenue: 14, street: 10, side: 7, connector: 6 };
+const ROAD_PX = { avenue: 7, street: 4.5, side: 3, connector: 2.4 };
+const LINE_COLORS = { B1: "#e07b00", B2: "#c2185b", B3: "#00897b", B4: "#6d4c41", B5: "#5c6bc0", M1: "#d81b60", M2: "#1e88e5" };
+const POI_STYLE = {
+  home: ["#1f4fd1", "⌂"], university: ["#5e35b1", "U"], hospital: ["#d32f2f", "H"], clinic: ["#e57373", "+"],
+  city_centre: ["#37474f", "C"], shopping_centre: ["#f57c00", "S"], shopping: ["#fb8c00", "S"], park: ["#2e7d32", "P"],
+  workplace: ["#455a64", "W"], bus_terminal: ["#e07b00", "B"], metro_station: ["#d81b60", "M"], landmark: ["#6d4c41", "★"],
+  library: ["#00838f", "L"], civic: ["#37474f", "G"], museum: ["#8e24aa", "♦"], stadium: ["#558b2f", "◎"],
+  pier: ["#0277bd", "⚓"], school: ["#00897b", "S"], residential: ["#1565c0", "R"],
+};
+const MAJOR_KINDS = new Set(["home", "university", "hospital", "city_centre", "shopping_centre", "bus_terminal", "workplace", "stadium", "pier"]);
+
+function unitsPerPx() {
+  const rect = $("#map").getBoundingClientRect();
+  const v = state.view;
+  if (!rect.width || !rect.height) return 1;
+  return Math.max(v.w / rect.width, v.h / rect.height);
+}
 
 function setView(v) {
+  const b = state.baseView;
+  if (b) {  // clamp zoom between ~700 m wide and 1.6x the whole city
+    const minW = 700, maxW = b.w * 1.6;
+    const s = v.w < minW ? minW / v.w : v.w > maxW ? maxW / v.w : 1;
+    if (s !== 1) { const cx = v.x + v.w / 2, cy = v.y + v.h / 2; v = { x: cx - v.w * s / 2, y: cy - v.h * s / 2, w: v.w * s, h: v.h * s }; }
+  }
   state.view = v;
   $("#map").setAttribute("viewBox", `${v.x} ${v.y} ${v.w} ${v.h}`);
+  scheduleRescale();
+}
+
+let rescalePending = false;
+function scheduleRescale() {
+  if (rescalePending) return;
+  rescalePending = true;
+  requestAnimationFrame(() => { rescalePending = false; rescale(); });
+}
+
+// Keep markers/labels at constant screen size and hide labels that would overlap.
+function rescale() {
+  const k = unitsPerPx();
+  state.k = k;
+  const svg = $("#map");
+  svg.classList.toggle("zoom-near", k < 4.2);
+  svg.querySelectorAll("[data-sx]").forEach((g) => {
+    const rot = g.dataset.rot ? ` rotate(${g.dataset.rot})` : "";
+    g.setAttribute("transform", `translate(${g.dataset.sx} ${g.dataset.sy})${rot} scale(${k})`);
+  });
+  declutter(k);
+}
+
+function declutter(k) {
+  const placed = [];
+  const labels = [...$("#map").querySelectorAll("g.lbl")].sort((a, b) => a.dataset.rank - b.dataset.rank);
+  const near = k < 4.2;
+  for (const g of labels) {
+    if (g.dataset.lod === "near" && !near) { g.style.display = "none"; continue; }
+    const w = Number(g.dataset.w) * k, h = 16 * k;
+    const x = Number(g.dataset.sx) - w / 2, y = Number(g.dataset.sy) + Number(g.dataset.dy || 0) * k - h / 2;
+    const box = [x, y, x + w, y + h];
+    const hit = placed.some((p) => !(box[2] < p[0] || box[0] > p[2] || box[3] < p[1] || box[1] > p[3]));
+    g.style.display = hit ? "none" : "";
+    if (!hit) placed.push(box);
+  }
+}
+
+function fitView() {
+  const c = state.city;
+  const rect = $("#map").getBoundingClientRect();
+  const bb = c.bbox || { min_x: 0, min_y: 0, max_x: 1000, max_y: 1000 };
+  const pad = 60;
+  let x = bb.min_x - pad, y = bb.min_y - pad, w = bb.max_x - bb.min_x + 2 * pad, h = bb.max_y - bb.min_y + 2 * pad;
+  if (rect.width && rect.height) {  // match the panel's aspect ratio so the city fills it
+    const ar = rect.width / rect.height;
+    if (w / h < ar) { const nw = h * ar; x -= (nw - w) / 2; w = nw; } else { const nh = w / ar; y -= (nh - h) / 2; h = nh; }
+  }
+  state.baseView = { x, y, w, h };
+  setView({ ...state.baseView });
 }
 
 async function loadCity() {
   const city = await api("/api/city");
   state.city = city;
   state.nodes = Object.fromEntries(city.nodes.map((n) => [n.id, n]));
-  const xs = city.nodes.map((n) => n.x), ys = city.nodes.map((n) => n.y);
-  const pad = 260;
-  state.baseView = { x: Math.min(...xs) - pad, y: Math.min(...ys) - pad, w: Math.max(...xs) - Math.min(...xs) + 2 * pad, h: Math.max(...ys) - Math.min(...ys) + 2 * pad };
-  setView({ ...state.baseView });
   drawMap();
+  fitView();
+  new ResizeObserver(() => { if (state.baseView) fitView(); }).observe($("#map"));
+}
+
+function pts(ids) {
+  return ids.map((id) => state.nodes[id]).filter(Boolean).map((n) => `${n.x},${n.y}`).join(" ");
+}
+
+function addLabel(parent, { x, y, text, cls, rank, lod, dy = 0, rot = null, title = null }) {
+  const g = svgEl("g", { class: `lbl ${cls}`, "data-sx": x, "data-sy": y, "data-rank": rank, "data-dy": dy, "data-w": text.length * 6.6 + 8 }, parent);
+  if (lod) g.dataset.lod = lod;
+  if (rot !== null) g.dataset.rot = rot;
+  const t = svgEl("text", { x: 0, y: dy, "text-anchor": "middle", "dominant-baseline": "middle" }, g);
+  t.textContent = text;
+  if (title) svgEl("title", {}, g).textContent = title;
+  return g;
 }
 
 function drawMap() {
   const svg = $("#map");
   svg.innerHTML = "";
-  const N = state.nodes;
-  const gRoads = svgEl("g", {}, svg);
-  const labelled = new Set();
-  for (const r of state.city.roads) {
-    const a = N[r.from], b = N[r.to];
-    const line = svgEl("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: "road", stroke: trafficColor(r.traffic_factor), "stroke-width": ROAD_WIDTH[r.class] || 8 }, gRoads);
-    const t = svgEl("title", {}, line);
-    t.textContent = `${r.name} — traffic x${r.traffic_factor} (${r.length_m} m)`;
-    if (!labelled.has(r.name)) {
-      labelled.add(r.name);
-      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-      let ang = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
-      if (ang > 90) ang -= 180; if (ang < -90) ang += 180;
-      const lab = svgEl("text", { x: mx, y: my - 18, class: "road-label", "text-anchor": "middle", transform: `rotate(${ang} ${mx} ${my})` }, gRoads);
-      lab.textContent = r.name;
-    }
+  const N = state.nodes, c = state.city, m = c.map || {};
+  const gBase = svgEl("g", { class: "layer-base" }, svg);
+  for (const a of m.areas || []) {
+    const poly = svgEl("polygon", { points: a.points.map((p) => p.join(",")).join(" "), class: `area area-${a.kind}` }, gBase);
+    svgEl("title", {}, poly).textContent = a.name;
   }
-  const gTransit = svgEl("g", {}, svg);
-  for (const ln of state.city.transit_lines.filter((l) => l.mode === "metro")) {
-    const pts = ln.stops.map((s) => `${N[s].x + 18},${N[s].y + 18}`).join(" ");
-    svgEl("polyline", { points: pts, class: "metro-line" }, gTransit);
+  if (m.river) {
+    svgEl("polyline", { points: m.river.points.map((p) => p.join(",")).join(" "), class: "river", "stroke-width": m.river.width_m }, gBase);
+  }
+  // roads: casing then fill, both screen-constant widths
+  const gRoads = svgEl("g", { class: "layer-roads" }, svg);
+  const order = ["connector", "side", "street", "avenue"];
+  const roads = [...c.roads].sort((a, b) => order.indexOf(a.class) - order.indexOf(b.class));
+  for (const r of roads) {
+    const a = N[r.from], b = N[r.to], w = ROAD_PX[r.class] || 3;
+    svgEl("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: `road-case${r.bridge ? " bridge" : ""}`, "stroke-width": w + 2.5, "vector-effect": "non-scaling-stroke" }, gRoads);
+  }
+  for (const r of roads) {
+    const a = N[r.from], b = N[r.to], w = ROAD_PX[r.class] || 3;
+    const ln = svgEl("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: "road", "data-traffic": r.traffic_factor, stroke: trafficColor(r.traffic_factor), "stroke-width": w, "vector-effect": "non-scaling-stroke" }, gRoads);
+    svgEl("title", {}, ln).textContent = `${r.name}${r.bridge ? " (bridge)" : ""} — ${r.class}, traffic ×${r.traffic_factor}, ${r.length_m} m`;
+  }
+  // transit lines
+  const gBus = svgEl("g", { class: "layer-bus" }, svg);
+  const gMetro = svgEl("g", { class: "layer-metro" }, svg);
+  for (const ln of c.transit_lines) {
+    const col = LINE_COLORS[ln.id] || "#888";
+    if (ln.mode === "bus") {
+      const pl = svgEl("polyline", { points: pts(ln.path), class: "bus-line", stroke: col, "vector-effect": "non-scaling-stroke" }, gBus);
+      svgEl("title", {}, pl).textContent = ln.name;
+    } else {
+      svgEl("polyline", { points: pts(ln.path), class: "metro-case", "vector-effect": "non-scaling-stroke" }, gMetro);
+      const pl = svgEl("polyline", { points: pts(ln.path), class: "metro-line", stroke: col, "vector-effect": "non-scaling-stroke" }, gMetro);
+      svgEl("title", {}, pl).textContent = `${ln.name} (underground, not affected by road traffic)`;
+    }
   }
   svgEl("g", { id: "route-layer" }, svg);
-  const gNodes = svgEl("g", {}, svg);
-  const kinds = {};
-  for (const loc of state.city.locations) (kinds[loc.node] ||= []).push(loc.kind);
-  const metroStops = new Set(state.city.transit_lines.filter((l) => l.mode === "metro").flatMap((l) => l.stops));
-  const busStops = new Set(state.city.transit_lines.filter((l) => l.mode === "bus").flatMap((l) => l.stops));
-  for (const n of state.city.nodes) {
-    const isHome = (kinds[n.id] || []).includes("home");
-    if (isHome) {
-      svgEl("path", { d: `M ${n.x - 30} ${n.y + 22} L ${n.x - 30} ${n.y - 6} L ${n.x} ${n.y - 34} L ${n.x + 30} ${n.y - 6} L ${n.x + 30} ${n.y + 22} Z`, fill: "#1f4fd1", stroke: "#fff", "stroke-width": 5 }, gNodes);
-    } else {
-      svgEl("circle", { cx: n.x, cy: n.y, r: 17, fill: "#fff", stroke: "#1d2433", "stroke-width": 5 }, gNodes);
+  // labels and markers
+  const gLabels = svgEl("g", { class: "layer-labels" }, svg);
+  for (const d of m.districts || []) addLabel(gLabels, { x: d.x, y: d.y, text: d.name.toUpperCase(), cls: "district", rank: 50 });
+  const byName = {};
+  for (const r of c.roads) (byName[r.name] ||= []).push(r);
+  for (const [name, rs] of Object.entries(byName)) {
+    const len = (r) => Math.hypot(N[r.to].x - N[r.from].x, N[r.to].y - N[r.from].y);
+    const sorted = [...rs].sort((a, b) => len(b) - len(a));
+    const total = rs.reduce((s, r) => s + len(r), 0);
+    const picks = [sorted[0]];
+    if (total > 3000) {  // long roads get a second label far from the first
+      const f = sorted[0], fx = (N[f.from].x + N[f.to].x) / 2, fy = (N[f.from].y + N[f.to].y) / 2;
+      const far = sorted.slice(1, 6).sort((a, b) => Math.hypot((N[b.from].x + N[b.to].x) / 2 - fx, (N[b.from].y + N[b.to].y) / 2 - fy) - Math.hypot((N[a.from].x + N[a.to].x) / 2 - fx, (N[a.from].y + N[a.to].y) / 2 - fy))[0];
+      if (far) picks.push(far);
     }
-    if (metroStops.has(n.id)) svgEl("rect", { x: n.x + 8, y: n.y + 8, width: 22, height: 22, rx: 4, fill: "var(--metro)" }, gNodes);
-    if (busStops.has(n.id)) svgEl("rect", { x: n.x - 30, y: n.y + 8, width: 18, height: 18, rx: 3, fill: "#e5a224" }, gNodes);
-    const label = svgEl("text", { x: n.x, y: n.y - 46, class: "node-label", "text-anchor": "middle" }, gNodes);
-    label.textContent = isHome ? "Home" : n.name;
-    const title = svgEl("title", {}, label);
-    title.textContent = `${n.name} (${n.district})`;
+    for (const r of picks) {
+      const a = N[r.from], b = N[r.to];
+      let ang = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+      if (ang > 90) ang -= 180; if (ang < -90) ang += 180;
+      const major = r.class === "avenue";
+      addLabel(gLabels, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, text: name, cls: `road-name ${r.class}`, rank: major ? 30 : 60, lod: major ? null : "near", rot: ang, dy: -9 });
+    }
+  }
+  const gMarkers = svgEl("g", { class: "layer-markers" }, svg);
+  const busStops = new Set(c.transit_lines.filter((l) => l.mode === "bus").flatMap((l) => l.stops));
+  const locsByNode = {};
+  for (const loc of c.locations) (locsByNode[loc.node] ||= []).push(loc);
+  for (const n of c.nodes) {
+    if (busStops.has(n.id) && !locsByNode[n.id]) {
+      const g = svgEl("g", { "data-sx": n.x, "data-sy": n.y }, gMarkers);
+      svgEl("rect", { x: -4, y: -4, width: 8, height: 8, rx: 2, class: "bus-stop" }, g);
+    }
+  }
+  for (const [nodeId, locs] of Object.entries(locsByNode)) {
+    const n = N[nodeId];
+    const home = locs.find((l) => l.kind === "home");
+    const main = home || locs.find((l) => l.kind !== "metro_station") || locs[0];
+    const [color, glyph] = POI_STYLE[main.kind] || ["#455a64", "•"];
+    const g = svgEl("g", { "data-sx": n.x, "data-sy": n.y, class: "poi" }, gMarkers);
+    if (home) {
+      svgEl("path", { d: "M -11 9 L -11 -2 L 0 -12 L 11 -2 L 11 9 Z", class: "home-marker" }, g);
+    } else {
+      svgEl("circle", { r: 9, fill: color, class: "poi-dot" }, g);
+      svgEl("text", { y: 0.5, class: "poi-glyph", "text-anchor": "middle", "dominant-baseline": "middle" }, g).textContent = glyph;
+    }
+    if (locs.some((l) => l.kind === "metro_station") && main.kind !== "metro_station") {
+      svgEl("rect", { x: 6, y: 4, width: 11, height: 11, rx: 2, fill: "#d81b60", stroke: "#fff", "stroke-width": 1.5 }, g);
+      svgEl("text", { x: 11.5, y: 10, class: "poi-glyph small", "text-anchor": "middle", "dominant-baseline": "middle" }, g).textContent = "M";
+    }
+    if (busStops.has(nodeId)) svgEl("rect", { x: -17, y: 4, width: 9, height: 9, rx: 2, class: "bus-stop" }, g);
+    svgEl("title", {}, g).textContent = locs.map((l) => l.name).join(" · ") + ` (${n.district})`;
+    const label = home ? "Home" : main.name.replace(/ \(.*\)$/, "");
+    const rank = home ? 0 : MAJOR_KINDS.has(main.kind) ? 10 : main.kind === "metro_station" ? 15 : 20;
+    addLabel(gLabels, { x: n.x, y: n.y, text: label, cls: `poi-label${home ? " home" : ""}`, rank, lod: rank >= 20 ? "near" : null, dy: -20 });
   }
   drawRoutes();
+  applyLayerToggles();
 }
 
-function legPoints(leg) {
-  return (leg.path || []).map((id) => state.nodes[id]).filter(Boolean).map((n) => `${n.x},${n.y}`).join(" ");
-}
+function legPoints(leg) { return pts(leg.path || []); }
 
 function drawRoutes() {
   const layer = $("#route-layer");
   if (!layer) return;
   layer.innerHTML = "";
   if (!state.routes) return;
-  for (const opt of state.routes.options) {
-    if (opt.route_id === state.selectedRouteId) continue;
-    for (const leg of opt.legs) svgEl("polyline", { points: legPoints(leg), class: "route-alt" }, layer);
-  }
   const sel = state.routes.options.find((o) => o.route_id === state.selectedRouteId);
-  if (sel) {
-    for (const leg of sel.legs) {
-      const pl = svgEl("polyline", { points: legPoints(leg), class: "route-main" }, layer);
-      if (leg.mode === "walk") pl.setAttribute("stroke-dasharray", "2 26");
-      if (leg.mode === "metro") pl.setAttribute("stroke", "var(--metro)");
-    }
+  for (const opt of state.routes.options) {
+    if (opt === sel) continue;
+    for (const leg of opt.legs) svgEl("polyline", { points: legPoints(leg), class: "route-alt", "vector-effect": "non-scaling-stroke" }, layer);
   }
+  if (!sel) return;
+  for (const leg of sel.legs) {
+    svgEl("polyline", { points: legPoints(leg), class: "route-case", "vector-effect": "non-scaling-stroke" }, layer);
+    const pl = svgEl("polyline", { points: legPoints(leg), class: `route-main mode-${leg.mode}`, "vector-effect": "non-scaling-stroke" }, layer);
+    if (leg.line && LINE_COLORS[leg.line]) pl.style.stroke = LINE_COLORS[leg.line];  // CSS would override the attribute
+    svgEl("title", {}, pl).textContent = `${leg.line_name || leg.mode}: ${leg.from_name} → ${leg.to_name}, ${leg.time_min} min`;
+  }
+  const first = state.nodes[sel.legs[0]?.from], last = state.nodes[sel.legs[sel.legs.length - 1]?.to];
+  for (const [n, txt, cls] of [[first, "A", "pin-a"], [last, "B", "pin-b"]]) {
+    if (!n) continue;
+    const g = svgEl("g", { "data-sx": n.x, "data-sy": n.y }, layer);
+    svgEl("circle", { r: 11, class: `pin ${cls}` }, g);
+    svgEl("text", { y: 0.5, class: "poi-glyph", "text-anchor": "middle", "dominant-baseline": "middle" }, g).textContent = txt;
+  }
+  scheduleRescale();
+}
+
+function applyLayerToggles() {
+  const svg = $("#map");
+  document.querySelectorAll(".layer-toggle input").forEach((cb) => svg.classList.toggle(`hide-${cb.value}`, !cb.checked));
+}
+
+function zoomBy(scale, px = null, py = null) {
+  const v = state.view;
+  px ??= v.x + v.w / 2; py ??= v.y + v.h / 2;
+  setView({ x: px - (px - v.x) * scale, y: py - (py - v.y) * scale, w: v.w * scale, h: v.h * scale });
 }
 
 function enableMapNavigation() {
@@ -177,22 +332,24 @@ function enableMapNavigation() {
   svg.addEventListener("wheel", (e) => {
     e.preventDefault();
     const rect = svg.getBoundingClientRect();
-    const v = state.view;
-    const scale = e.deltaY > 0 ? 1.12 : 1 / 1.12;
-    const px = v.x + ((e.clientX - rect.left) / rect.width) * v.w;
-    const py = v.y + ((e.clientY - rect.top) / rect.height) * v.h;
-    setView({ x: px - (px - v.x) * scale, y: py - (py - v.y) * scale, w: v.w * scale, h: v.h * scale });
+    const v = state.view, k = unitsPerPx();
+    // map the cursor through the letterboxed viewBox (preserveAspectRatio xMidYMid meet)
+    const px = v.x + v.w / 2 + (e.clientX - rect.left - rect.width / 2) * k;
+    const py = v.y + v.h / 2 + (e.clientY - rect.top - rect.height / 2) * k;
+    zoomBy(e.deltaY > 0 ? 1.15 : 1 / 1.15, px, py);
   }, { passive: false });
   let drag = null;
-  svg.addEventListener("mousedown", (e) => { drag = { x: e.clientX, y: e.clientY, v: { ...state.view } }; svg.classList.add("dragging"); });
+  svg.addEventListener("mousedown", (e) => { drag = { x: e.clientX, y: e.clientY, v: { ...state.view }, k: unitsPerPx() }; svg.classList.add("dragging"); });
   window.addEventListener("mousemove", (e) => {
     if (!drag) return;
-    const rect = svg.getBoundingClientRect();
-    const k = Math.max(drag.v.w / rect.width, drag.v.h / rect.height);
-    setView({ ...drag.v, x: drag.v.x - (e.clientX - drag.x) * k, y: drag.v.y - (e.clientY - drag.y) * k });
+    setView({ ...drag.v, x: drag.v.x - (e.clientX - drag.x) * drag.k, y: drag.v.y - (e.clientY - drag.y) * drag.k });
   });
   window.addEventListener("mouseup", () => { drag = null; svg.classList.remove("dragging"); });
   svg.addEventListener("dblclick", () => setView({ ...state.baseView }));
+  $("#zoom-in").addEventListener("click", () => zoomBy(1 / 1.4));
+  $("#zoom-out").addEventListener("click", () => zoomBy(1.4));
+  $("#zoom-reset").addEventListener("click", () => setView({ ...state.baseView }));
+  document.querySelectorAll(".layer-toggle input").forEach((cb) => cb.addEventListener("change", applyLayerToggles));
 }
 
 // ---------------------------------------------------------------- route table

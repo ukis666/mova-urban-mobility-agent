@@ -15,7 +15,7 @@ def city():
 
 def test_city_is_valid_and_connected(city):
     assert city.validate() == []
-    assert len(city.nodes) == 12
+    assert 100 <= len(city.nodes) <= 150
 
 
 def test_home_to_university_offers_distinct_alternatives(city):

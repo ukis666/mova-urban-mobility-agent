@@ -4,8 +4,9 @@
 Approval policy (user, 2026-12-09): one phase per approval; stop after Phase 2 and wait for
 explicit approval before Phase 3.
 
-**Status:** Phase 0 PASS · Phase 1 PASS · LLM optimisation PASS (D-012, D-013) · **Phase 2 in
-progress.**
+**Status:** Phase 0 PASS · Phase 1 PASS · LLM optimisation PASS (D-012, D-013) · Phase 2 PASS
+(D-014–D-016) — **stopped. Waiting for explicit user approval to start Phase 3** (clock and
+seeded traffic, brief §6 + §13.4).
 
 ## Phase 1 acceptance criteria (user + brief) — all PASS (see PROJECT_STATE.md for evidence)
 
@@ -22,8 +23,14 @@ progress.**
 11. A visible, separate MCP execution trace.
 12. Thinking output completely hidden.
 
-## Current phase: Phase 2 — City graph and interactive map
+## Completed: Phase 2 — City graph and interactive map (evidence in PROJECT_STATE.md)
 
 Stable irregular road graph (~100–150 nodes, ~20 POIs, configurable home), named roads,
 intersections, connectors, graph validation, deterministic Dijkstra/A*, interactive map.
 Pass: valid routes are calculated and displayed; connectivity checks pass.
+
+## Next phase (pending approval): Phase 3 — Clock and randomized traffic
+
+Day/time display and selection, play/pause/advance/speed, weekday/weekend and peak profiles per
+road/corridor, bounded seeded variation, Generate New Scenario, scenario ID + seed + revision,
+fixed-seed Demo/Test modes, persistence across refresh, reproducibility tests (brief §13.4).

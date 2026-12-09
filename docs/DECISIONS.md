@@ -138,3 +138,33 @@ Decision:
   rejection appears in the MCP trace. This guards inputs only; tool choice remains the model's.
 - Optional parameters are shown to the model without `anyOf [T, null]` / `default: null`
   (optionality is expressed by `required`).
+
+## D-014 — Phase 2 city: generated from authored polylines (2026-12-09)
+- The city ("Northgate", fictional) is authored in `scripts/build_city.py` as named road
+  polylines, POIs, districts, areas and transit stop lists, and compiled into
+  `mova/data/city.json` (committed; deterministic; no randomness). Re-run the builder after
+  editing the spec. The Phase 1 file `sample_city.json` was removed.
+- Planarity by construction: every geometric crossing becomes a shared node, road ends near a
+  road are T-joined, long sections get shape nodes (560 m), POIs are attached to the nearest road.
+  River crossings are only allowed on roads flagged as bridges. Result: 138 nodes, 170 edges,
+  34 named roads, 32 POIs + home, 12 districts, 5 bridges.
+- `City.validate()` and `tests/test_city_graph.py` re-check: connectivity, all POIs reachable,
+  no crossing without a node, bridges, bus paths on existing roads, leg geometry and distances.
+- Location IDs, route IDs, error codes and the MCP tool contract are unchanged.
+
+## D-015 — Bus lines follow street paths; configurable home (2026-12-09)
+- A bus line stores its stops plus one road-node path per pair of consecutive stops
+  (`segments`). A ride between two stops sums the road edges (traffic-sensitive) and adds one
+  dwell; the leg's `path` contains every road node so the map draws the real street geometry.
+  Metro runs station-to-station on its own track (independent of road traffic).
+- Home: `simulation.home_location_id` (default `loc_maple_residences`), overridable via
+  `MOVA_HOME_LOCATION`; the loader adds `loc_home` with the home aliases (EN/TR).
+
+## D-016 — Map rendering (2026-12-09)
+- Vanilla SVG, no map service. Strokes are screen-constant (`vector-effect: non-scaling-stroke`),
+  markers and labels are re-scaled on every zoom to a constant screen size, and labels are
+  decluttered by priority (home and major POIs first; street names only when zoomed in). The view
+  fits the city extent to the panel's aspect ratio; zoom is clamped (≈700 m to 1.6× the city).
+- Controls: wheel/drag, +/−/reset buttons, double-click reset, layer toggles (traffic, bus,
+  metro, labels). Selected routes draw each leg along its path in the line's colour; walking
+  dotted; alternatives faint; A/B pins at origin and destination.
