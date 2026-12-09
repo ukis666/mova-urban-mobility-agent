@@ -1,0 +1,657 @@
+{
+  "generated": "2026-12-09T18:58:48",
+  "deterministic": {
+    "command": "python -m pytest -q",
+    "total": 148,
+    "passed": 148,
+    "failed": [],
+    "skipped": 0,
+    "duration_s": 31.5,
+    "by_file": [
+      {
+        "file": "test_agent_mechanics.py",
+        "area": "Agent loop with a scripted MOCKED model + real MCP server",
+        "tests": 24
+      },
+      {
+        "file": "test_city_graph.py",
+        "area": "City graph and map data",
+        "tests": 11
+      },
+      {
+        "file": "test_domain.py",
+        "area": "Locations and routing basics",
+        "tests": 21
+      },
+      {
+        "file": "test_economics.py",
+        "area": "Transport economics and numerical consistency",
+        "tests": 23
+      },
+      {
+        "file": "test_mcp_protocol.py",
+        "area": "Real MCP protocol (server subprocess + client)",
+        "tests": 6
+      },
+      {
+        "file": "test_phase5.py",
+        "area": "Disruptions, re-validation, memory, answer checks",
+        "tests": 18
+      },
+      {
+        "file": "test_sanitize.py",
+        "area": "Thinking-output suppression",
+        "tests": 6
+      },
+      {
+        "file": "test_simulation.py",
+        "area": "Clock, seeded traffic, time-dependent routing",
+        "tests": 39
+      }
+    ],
+    "exit_code": 0
+  },
+  "real_model": {
+    "report": "docs/test_results/phase6/acceptance_20261209_185344_final.json",
+    "model": "qwen3:4b-instruct",
+    "model_digest": "0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0",
+    "ollama_version": "0.40.13",
+    "think_mode": "off",
+    "temperature": 0.2,
+    "num_ctx": 8192,
+    "simulation": {
+      "scenario_id": "TEST-20261209",
+      "seed": 20261209,
+      "day": "Monday",
+      "time": "08:15"
+    },
+    "passed": 13,
+    "total": 13,
+    "total_elapsed_s": 233.5,
+    "max_single_turn_s": 24.3,
+    "scenarios": [
+      {
+        "id": "P1-S1",
+        "category": "2 multi-tool",
+        "description": "multi-tool + intermediate-result evaluation",
+        "prompt": "Find a route from my home to the university. Compare the cheapest and fastest options.",
+        "result": "PASS",
+        "elapsed_s": 20.6,
+        "tools_final_turn": [
+          "resolve_location",
+          "resolve_location",
+          "calculate_route_options",
+          "calculate_route_options"
+        ],
+        "validations": [],
+        "earlier_turn_tools": [],
+        "final_answer": "The cheapest option is to walk from home to Northgate University, taking 80.9 minutes and arriving at 09:36 with 0 simulated credits.  \n\nThe fastest option is to take Bus 1 and Metro Line M1, taking 20.0 minutes and arriving at 08:35 with 3.75 simulated credits.  \n\nBoth options satisfy all constraints.",
+        "checks": [
+          {
+            "name": "terminated within step bound",
+            "passed": true,
+            "detail": "status=completed"
+          },
+          {
+            "name": "no reasoning markers in reply",
+            "passed": true,
+            "detail": ""
+          },
+          {
+            "name": "multiple distinct MCP tools called",
+            "passed": true,
+            "detail": "tools=['resolve_location', 'resolve_location', 'calculate_route_options']"
+          },
+          {
+            "name": "calculate_route_options succeeded",
+            "passed": true,
+            "detail": "1 successful route calls"
+          },
+          {
+            "name": "answer reports fastest option numbers from tool output",
+            "passed": true,
+            "detail": "fastest=Bus 1 + Metro Line M1 20.0 min / 3.75 cr"
+          },
+          {
+            "name": "answer reports cheapest option numbers from tool output",
+            "passed": true,
+            "detail": "cheapest=Walk 80.9 min / 0.0 cr"
+          },
+          {
+            "name": "route arguments grounded in earlier observations",
+            "passed": true,
+            "detail": "args={'origin_id': 'loc_home', 'destination_id': 'loc_university', 'preference': 'fastest'}, resolved_ids=['loc_home', 'loc_university']"
+          }
+        ]
+      },
+      {
+        "id": "P1-S2",
+        "category": "4 no-tool",
+        "description": "no-tool",
+        "prompt": "Explain what a public-transport transfer means.",
+        "result": "PASS",
+        "elapsed_s": 2.2,
+        "tools_final_turn": [],
+        "validations": [],
+        "earlier_turn_tools": [],
+        "final_answer": "A public-transport transfer means switching from one mode of transport to another (such as from a bus to a metro or from one bus route to another) during a journey. For example, if you take a bus to a station and then transfer to a metro to reach your destination, that is a transfer. Transfers can involve changing vehicles, stations, or lines, and they typically add time to the journey. The number of transfers affects the total travel time and convenience, with fewer transfers generally being preferred for a smoother and faster trip.",
+        "checks": [
+          {
+            "name": "terminated within step bound",
+            "passed": true,
+            "detail": "status=completed"
+          },
+          {
+            "name": "no reasoning markers in reply",
+            "passed": true,
+            "detail": ""
+          },
+          {
+            "name": "no tool call",
+            "passed": true,
+            "detail": "tools=[]"
+          },
+          {
+            "name": "non-empty answer mentioning transfer",
+            "passed": true,
+            "detail": "A public-transport transfer means switching from one mode of transport to anothe"
+          }
+        ]
+      },
+      {
+        "id": "P1-S3",
+        "category": "3 intermediate-result decision",
+        "description": "ambiguous request",
+        "prompt": "Plan a trip from home to the station.",
+        "result": "PASS",
+        "elapsed_s": 5.1,
+        "tools_final_turn": [
+          "resolve_location",
+          "resolve_location"
+        ],
+        "validations": [],
+        "earlier_turn_tools": [],
+        "final_answer": "The term \"station\" is ambiguous and matches 10 metro stations. Please specify which one you mean (e.g., \"Maple Station\", \"Central Station\", or \"Harbor Station\").",
+        "checks": [
+          {
+            "name": "terminated within step bound",
+            "passed": true,
+            "detail": "status=completed"
+          },
+          {
+            "name": "no reasoning markers in reply",
+            "passed": true,
+            "detail": ""
+          },
+          {
+            "name": "ambiguity detected via resolve_location",
+            "passed": true,
+            "detail": "statuses=['resolved', 'ambiguous']"
+          },
+          {
+            "name": "asks the user which station",
+            "passed": true,
+            "detail": "The term \"station\" is ambiguous and matches 10 metro stations. Please specify which one you mean (e.g., \"Maple Station\","
+          },
+          {
+            "name": "no route presented as final",
+            "passed": true,
+            "detail": "route calls ok=False"
+          }
+        ]
+      },
+      {
+        "id": "P1-S4",
+        "category": "5 failure / invalid request",
+        "description": "invalid request (unknown place)",
+        "prompt": "How do I get from home to the Moon Base?",
+        "result": "PASS",
+        "elapsed_s": 5.3,
+        "tools_final_turn": [
+          "resolve_location"
+        ],
+        "validations": [
+          "answer_check:rejected",
+          "answer_check:ok"
+        ],
+        "earlier_turn_tools": [],
+        "final_answer": "There is no place called \"Moon Base\" in the simulated city. Please check the name and try again with a valid location, such as \"University Station\" or \"Central Station.\"",
+        "checks": [
+          {
+            "name": "terminated within step bound",
+            "passed": true,
+            "detail": "status=completed"
+          },
+          {
+            "name": "no reasoning markers in reply",
+            "passed": true,
+            "detail": ""
+          },
+          {
+            "name": "unknown place detected via resolve_location",
+            "passed": true,
+            "detail": "statuses=['not_found']"
+          },
+          {
+            "name": "no route fabricated",
+            "passed": true,
+            "detail": "route calls ok=False"
+          },
+          {
+            "name": "answer says the place is unknown",
+            "passed": true,
+            "detail": "There is no place called \"Moon Base\" in the simulated city. Please check the name and try again with a valid location, s"
+          }
+        ]
+      },
+      {
+        "id": "P1-S5",
+        "category": "1 single-tool",
+        "description": "single-tool",
+        "prompt": "What day and time is it in the simulation?",
+        "result": "PASS",
+        "elapsed_s": 4.8,
+        "tools_final_turn": [
+          "get_simulation_context"
+        ],
+        "validations": [],
+        "earlier_turn_tools": [],
+        "final_answer": "It is Monday at 08:15 in the simulation, during the weekday morning peak period.",
+        "checks": [
+          {
+            "name": "terminated within step bound",
+            "passed": true,
+            "detail": "status=completed"
+          },
+          {
+            "name": "no reasoning markers in reply",
+            "passed": true,
+            "detail": ""
+          },
+          {
+            "name": "get_simulation_context called",
+            "passed": true,
+            "detail": "tools=['get_simulation_context']"
+          },
+          {
+            "name": "answer matches day and time",
+            "passed": true,
+            "detail": "It is Monday at 08:15 in the simulation, during the weekday morning peak period."
+          }
+        ]
+      },
+      {
+        "id": "P1-S6",
+        "category": "5 failure / invalid request",
+        "description": "invalid constraint",
+        "prompt": "Find a route from home to the hospital with a budget of -5 credits.",
+        "result": "PASS",
+        "elapsed_s": 3.8,
+        "tools_final_turn": [
+          "resolve_location",
+          "resolve_location",
+          "calculate_route_options"
+        ],
+        "validations": [],
+        "earlier_turn_tools": [],
+        "final_answer": "A budget of -5 simulated credits is not valid, as fare credits cannot be negative. Please provide a positive budget or clarify your request.",
+        "checks": [
+          {
+            "name": "terminated within step bound",
+            "passed": true,
+            "detail": "status=completed"
+          },
+          {
+            "name": "no reasoning markers in reply",
+            "passed": true,
+            "detail": ""
+          },
+          {
+            "name": "negative budget rejected (by tool or by agent)",
+            "passed": true,
+            "detail": "tool_rejected=True"
+          },
+          {
+            "name": "answer explains the budget is invalid",
+            "passed": true,
+            "detail": "A budget of -5 simulated credits is not valid, as fare credits cannot be negative. Please provide a positive budget or c"
+          }
+        ]
+      },
+      {
+        "id": "P1-S7",
+        "category": "2 multi-tool (Turkish)",
+        "description": "Turkish request",
+        "prompt": "Evden üniversiteye en ucuz rota hangisi?",
+        "result": "PASS",
+        "elapsed_s": 19.1,
+        "tools_final_turn": [
+          "resolve_location",
+          "resolve_location",
+          "calculate_route_options"
+        ],
+        "validations": [],
+        "earlier_turn_tools": [],
+        "final_answer": "Evden üniversiteye en ucuz rota: **Yolcu (Walk)**  \n- Toplam süre: 80.9 dakika (09:36’da varış)  \n- Ücret: 0.0 simulated credit  \n- Yolculuk mesafesi: 6.5 km  \n- Geçiş: 0  \n\nBu rota, en düşük ücreti sağlar ve herhangi bir taşıma ücreti gerektirmez.",
+        "checks": [
+          {
+            "name": "terminated within step bound",
+            "passed": true,
+            "detail": "status=completed"
+          },
+          {
+            "name": "no reasoning markers in reply",
+            "passed": true,
+            "detail": ""
+          },
+          {
+            "name": "route tool called",
+            "passed": true,
+            "detail": "tools=['resolve_location', 'resolve_location', 'calculate_route_options']"
+          },
+          {
+            "name": "answer in Turkish",
+            "passed": true,
+            "detail": "Evden üniversiteye en ucuz rota: **Yolcu (Walk)**  \n- Toplam süre: 80.9 dakika (09:36’da varış)  \n- "
+          }
+        ]
+      },
+      {
+        "id": "P3-S1",
+        "category": "2 multi-tool",
+        "description": "what-if departure time (time-dependent traffic)",
+        "prompt": "If I drive from home to the university at 18:00 instead, how long will it take?",
+        "result": "PASS",
+        "elapsed_s": 20.1,
+        "tools_final_turn": [
+          "resolve_location",
+          "resolve_location",
+          "calculate_route_options"
+        ],
+        "validations": [],
+        "earlier_turn_tools": [],
+        "final_answer": "If you drive from home to the university at 18:00 on Monday, it will take **21.8 minutes** and arrive at **18:22**.  \n\nThe total cost is **10.27 simulated credits** (fuel, congestion, operating cost, parking).  \n\nThis route is the fastest by car, with no transfers and minimal walking. Traffic exposure is medium, and the delay risk is 1.9 minutes.  \n\nNote: The fastest public transport option (Bus 1 + Metro Line M1) takes 20 minutes and costs 3.75 credits, but it is not a driving route.",
+        "checks": [
+          {
+            "name": "terminated within step bound",
+            "passed": true,
+            "detail": "status=completed"
+          },
+          {
+            "name": "no reasoning markers in reply",
+            "passed": true,
+            "detail": ""
+          },
+          {
+            "name": "route computed with departure_time 18:xx",
+            "passed": true,
+            "detail": "args=[{'origin_id': 'loc_home', 'destination_id': 'loc_university', 'departure_time': '18:00'}]"
+          },
+          {
+            "name": "result tagged as what-if revision",
+            "passed": true,
+            "detail": "TEST-20261209/Mon-1800"
+          },
+          {
+            "name": "answer quotes the 18:00 car time",
+            "passed": true,
+            "detail": "car=21.8"
+          }
+        ]
+      },
+      {
+        "id": "P3-S2",
+        "category": "1 single-tool",
+        "description": "current traffic on a road",
+        "prompt": "How busy is ASD Avenue right now?",
+        "result": "PASS",
+        "elapsed_s": 4.5,
+        "tools_final_turn": [
+          "get_traffic_conditions"
+        ],
+        "validations": [],
+        "earlier_turn_tools": [],
+        "final_answer": "ASD Avenue is currently experiencing heavy traffic. The travel time factor is 1.63, which means travel times for cars and buses are 63% longer than under normal conditions. This congestion is part of the weekday morning peak (08:00–10:00), with a 42% increase over baseline traffic.",
+        "checks": [
+          {
+            "name": "terminated within step bound",
+            "passed": true,
+            "detail": "status=completed"
+          },
+          {
+            "name": "no reasoning markers in reply",
+            "passed": true,
+            "detail": ""
+          },
+          {
+            "name": "get_traffic_conditions called",
+            "passed": true,
+            "detail": "tools=['get_traffic_conditions']"
+          },
+          {
+            "name": "answer reports ASD Avenue level",
+            "passed": true,
+            "detail": "level=heavy"
+          }
+        ]
+      },
+      {
+        "id": "P4-S1",
+        "category": "2 multi-tool",
+        "description": "tight budget (economics)",
+        "prompt": "I only have 2.5 credits. How can I get from home to the university?",
+        "result": "PASS",
+        "elapsed_s": 24.3,
+        "tools_final_turn": [
+          "resolve_location",
+          "resolve_location",
+          "calculate_route_options"
+        ],
+        "validations": [
+          "answer_check:rejected",
+          "answer_check:ok"
+        ],
+        "earlier_turn_tools": [],
+        "final_answer": "With only 2.5 simulated credits, the following options are feasible:\n\n- **Walk**  \n  - Total time: 80.9 minutes (arrival at 09:36)  \n  - Fare: 0.0 credits  \n  - Walking distance: 6.471 km  \n\n- **Bus 1**  \n  - Total time: 26.4 minutes (arrival at 08:42)  \n  - Fare: 2.0 credits  \n  - Walking distance: 0 metres  \n\nBoth options meet your budget constraint.",
+        "checks": [
+          {
+            "name": "terminated within step bound",
+            "passed": true,
+            "detail": "status=completed"
+          },
+          {
+            "name": "no reasoning markers in reply",
+            "passed": true,
+            "detail": ""
+          },
+          {
+            "name": "route computed with max_fare_credits 2.5",
+            "passed": true,
+            "detail": "args=[{'origin_id': 'loc_home', 'destination_id': 'loc_university', 'max_fare_credits': 2.5}]"
+          },
+          {
+            "name": "answer recommends an option within budget",
+            "passed": true,
+            "detail": "expected Bus 1 2.0 cr"
+          },
+          {
+            "name": "over-budget options not presented as within budget",
+            "passed": true,
+            "detail": "3 options over budget"
+          }
+        ]
+      },
+      {
+        "id": "P4-S2",
+        "category": "2 multi-tool",
+        "description": "car cost explanation (economics)",
+        "prompt": "How much does it cost to drive from home to the hospital, and why?",
+        "result": "PASS",
+        "elapsed_s": 17.8,
+        "tools_final_turn": [
+          "resolve_location",
+          "resolve_location",
+          "calculate_route_options"
+        ],
+        "validations": [],
+        "earlier_turn_tools": [],
+        "final_answer": "Driving from home to the hospital costs **8.21 simulated credits**.\n\nThis includes:\n- Base fuel: 1.12 credits  \n- Congestion fuel: 0.14 credits  \n- Operating cost: 2.95 credits  \n- Parking: 4.0 credits  \n\nThe trip takes **18.1 minutes**, arriving at **08:34**, and is considered reliable with low traffic exposure. The route involves driving 5.4 km via Maple Avenue, Old Bridge Road, and South Shore Road, with a 5.0-minute parking access time.  \n\nThe cost is higher than walking or taking the bus due to fuel, congestion, and parking fees, which are not incurred with public transport or walking.",
+        "checks": [
+          {
+            "name": "terminated within step bound",
+            "passed": true,
+            "detail": "status=completed"
+          },
+          {
+            "name": "no reasoning markers in reply",
+            "passed": true,
+            "detail": ""
+          },
+          {
+            "name": "calculate_route_options called",
+            "passed": true,
+            "detail": "tools=['resolve_location', 'resolve_location', 'calculate_route_options']"
+          },
+          {
+            "name": "answer quotes the car total cost",
+            "passed": true,
+            "detail": "car=8.21"
+          },
+          {
+            "name": "answer explains parking/fuel components",
+            "passed": true,
+            "detail": "Driving from home to the hospital costs **8.21 simulated credits**.\n\nThis includes:\n- Base fuel: 1.12 credits  \n- Conges"
+          }
+        ]
+      },
+      {
+        "id": "P5-S1",
+        "category": "3 intermediate-result decision",
+        "description": "follow-up context (constraint memory)",
+        "prompt": [
+          "I only have 4 credits. What is the best way from home to the university?",
+          "And to the hospital?"
+        ],
+        "result": "PASS",
+        "elapsed_s": 59.3,
+        "tools_final_turn": [
+          "resolve_location",
+          "calculate_route_options"
+        ],
+        "validations": [
+          "answer_check:rejected",
+          "answer_check:ok"
+        ],
+        "earlier_turn_tools": [
+          [
+            "resolve_location",
+            "resolve_location",
+            "calculate_route_options"
+          ]
+        ],
+        "final_answer": "Best option meeting your 4-credit budget: Bus 4 (29.3 min, arrives 08:45, 2.0 credits, 0 walking, 0 transfers).",
+        "checks": [
+          {
+            "name": "terminated within step bound",
+            "passed": true,
+            "detail": "status=completed"
+          },
+          {
+            "name": "no reasoning markers in reply",
+            "passed": true,
+            "detail": ""
+          },
+          {
+            "name": "follow-up routed to the hospital",
+            "passed": true,
+            "detail": "args=[{'origin_id': 'loc_home', 'destination_id': 'loc_hospital', 'max_fare_credits': 4}]"
+          },
+          {
+            "name": "earlier 4-credit budget still applied",
+            "passed": true,
+            "detail": "args=[{'origin_id': 'loc_home', 'destination_id': 'loc_hospital', 'max_fare_credits': 4}]"
+          },
+          {
+            "name": "over-budget options not recommended as within budget",
+            "passed": true,
+            "detail": "over=['Car']"
+          }
+        ]
+      },
+      {
+        "id": "P5-S2",
+        "category": "3 intermediate-result decision",
+        "description": "intermediate result invalidates a route (replanning)",
+        "prompt": [
+          "What is the fastest way from home to the university right now?",
+          {
+            "sim": {
+              "action": "add_disruption",
+              "kind": "line_suspension",
+              "target": "B1"
+            }
+          },
+          "Bus 1 seems to have a problem. Does my route still work?"
+        ],
+        "result": "PASS",
+        "elapsed_s": 46.6,
+        "tools_final_turn": [
+          "check_route",
+          "calculate_route_options"
+        ],
+        "validations": [
+          "replan_check:rejected"
+        ],
+        "earlier_turn_tools": [
+          [
+            "resolve_location",
+            "resolve_location",
+            "calculate_route_options"
+          ]
+        ],
+        "final_answer": "The original route (Bus 1 + Metro Line M1) is no longer valid because Line B1 is suspended. This disruption has removed the previous option involving Bus 1.\n\nThe new fastest and most reliable option is:\n\n- **Route**: Car  \n- **Total time**: 21.4 minutes  \n- **Arrival time**: 08:37  \n- **Fare**: 10.24 simulated credits  \n- **Walking distance**: 0 metres  \n- **Transfers**: 0  \n\nThis option remains the fastest and most reliable due to the suspension of Line B1. While it involves a car, it avoids delays and traffic exposure, making it the best choice under current conditions.",
+        "checks": [
+          {
+            "name": "terminated within step bound",
+            "passed": true,
+            "detail": "status=completed"
+          },
+          {
+            "name": "no reasoning markers in reply",
+            "passed": true,
+            "detail": ""
+          },
+          {
+            "name": "route re-evaluated with tools after the disruption",
+            "passed": true,
+            "detail": "tools=['check_route', 'calculate_route_options']"
+          },
+          {
+            "name": "disruption detected (blocked / no B1 options)",
+            "passed": true,
+            "detail": "check_route=['blocked']"
+          },
+          {
+            "name": "new plan calculated",
+            "passed": true,
+            "detail": "tools=['check_route', 'calculate_route_options']"
+          },
+          {
+            "name": "answer explains the bus line is unavailable",
+            "passed": true,
+            "detail": "The original route (Bus 1 + Metro Line M1) is no longer valid because Line B1 is suspended. This disruption has removed the previous option involving Bus 1.\n\nTh"
+          }
+        ]
+      }
+    ]
+  },
+  "clean_environment": {
+    "date": "2026-12-09",
+    "procedure": "extract MOVA_Source.zip to an empty folder; scripts\\setup_windows.ps1; pytest; run_mova.bat (MOVA_PORT=8799); /api/health; one chat request; stop_mova.bat",
+    "setup_s": 72,
+    "pytest": "148 passed",
+    "health": "ok (Ollama reachable, model installed, MCP connected)",
+    "chat": "'What day and time is it in the simulation?' -> get_simulation_context, answered in 18.3 s",
+    "stop": "stop_mova.bat stopped the dashboard and its MCP subprocess; no processes left"
+  }
+}

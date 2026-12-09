@@ -1,13 +1,13 @@
 # Current Phase
 
-**Approved scope so far:** Phases 0–1, the LLM performance optimisation, Phases 2–4 and **Phase 5**.
+**Approved scope so far:** Phases 0–1, the LLM performance optimisation, Phases 2–5 and **Phase 6**.
 Approval policy (user, 2026-12-09): one phase per approval; stop after each phase and wait for
 explicit approval before the next.
 
 **Status:** Phase 0 PASS · Phase 1 PASS · LLM optimisation PASS (D-012, D-013) · Phase 2 PASS
 (D-014–D-016) · Phase 3 PASS (D-017, D-018) · Phase 4 PASS (D-019, D-020) · Phase 5 PASS (D-021,
-D-022) — **stopped. Waiting for explicit user approval to start Phase 6** (testing, documentation,
-packaging and demo, brief §6 Phase 6).
+D-022) · Phase 6 PASS (D-023) — **all phases complete.** Open items for the group: member names
+and contributions in report and slides; their own timed slide rehearsal.
 
 ## Phase 1 acceptance criteria (user + brief) — all PASS (see PROJECT_STATE.md for evidence)
 
@@ -51,7 +51,8 @@ Disruptions (road closure, incident, line suspension) in the world state and das
 constraint memory; suggested route call and deterministic grounded fallback; probability-claim
 check; session restore after reload.
 
-## Next phase (pending approval): Phase 6 — Testing, documentation, packaging, demo
+## Completed: Phase 6 — QA and final deliverables (evidence in PROJECT_STATE.md)
 
-Clean-environment setup test, final test report, ≤5-page report, ≤3-slide presentation, demo
-script, genuine screenshots, source ZIP without secrets, weights or caches.
+Category-claim check; clean-environment test from the source ZIP; final real-model regression
+13/13; test report; 4-page report; 3-slide presentation with PDF; presentation guide and demo
+script with a timed rehearsal; genuine screenshots; audited source ZIP.

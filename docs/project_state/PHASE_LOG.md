@@ -80,3 +80,14 @@ Append-only, newest last.
   plan; follow-up answered from history; English text detected as Turkish ("ı" with IGNORECASE).
 - Tests: 147 passed; real-model regression 13/13 (225.7 s).
 
+## 2026-12-09 — Phase 6: QA and final deliverables — PASS
+- Category-claim check (fastest/cheapest/most reliable) added to the answer check; dashboard
+  polish (route table height, feasible preselection, route-check notice, asset cache busting);
+  `stop_mova.bat`; `scripts/package_source.py` (git-archive ZIP with audit) (D-023).
+- Clean-environment test from the extracted ZIP: setup 72 s, 148 tests passed, launch, health,
+  chat via MCP, clean stop.
+- Final real-model regression 13/13; test report and results JSON generated from real runs.
+- Deliverables: 4-page LaTeX report (PDF), 3-slide deck (PPTX + PDF), presentation guide, demo
+  script with timed rehearsal, six genuine screenshots, known limitations, source ZIP.
+- Open items for the group: member names, contributions, slide rehearsal.
+

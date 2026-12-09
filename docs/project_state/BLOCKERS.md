@@ -2,7 +2,12 @@
 
 ## Open
 
-_None._ Phase 6 needs user approval only.
+_None._ All phases complete.
+
+## Open items for the group
+
+- Group member names/IDs and individual contributions (report §8, slide footers) — placeholders.
+- Timed rehearsal of the slides by the presenters.
 
 ## Decisions awaiting the user
 
@@ -27,9 +32,8 @@ _None._
   walking public transport, or saying an unstated budget is met). Numbers are checked (D-020);
   constraint memory across turns is in place (D-022). The model often drafts an answer before
   calling the route tool on follow-ups; the answer check catches it, at a cost of one extra model
-  call (multi-turn turns take 30–45 s). Category wording is not fully checked yet (in the browser
-  demo the model called the car "most reliable" while the table marked walking as most
-  reliable); numbers, "only option" and "unknown place" claims are checked.
+  call (multi-turn turns take 30–45 s). Fastest/cheapest/most-reliable claims (English) are now
+  checked too (D-023); other wording is not.
 
 ## Resolved
 

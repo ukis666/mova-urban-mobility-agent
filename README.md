@@ -5,10 +5,9 @@ a user describes a journey in natural language; a local **Qwen3-4B** model (via 
 and calls tools on a student-developed **MCP server** through a real **MCP client**, evaluates
 route alternatives computed by deterministic engines, and explains its recommendation.
 
-> **Status:** Phase 5 complete — full fictional city, simulation clock, seeded time-dependent
-> traffic, transport economics, disruptions with route re-validation and replanning, and
-> conversation memory. Phase 6 (final packaging, report and demo) is next. See
-> `docs/project_state/PROJECT_STATE.md`.
+> **Status:** complete (Phases 0–6) — MCP agent with a local Qwen3-4B model, full fictional city,
+> simulation clock, seeded traffic, transport economics, disruptions with replanning, and the
+> final deliverables (report, slides, demo script, test report, source ZIP) in `deliverables/`.
 
 ## Features
 
@@ -76,6 +75,17 @@ Step by step from a fresh copy (e.g. the extracted `MOVA_Source.zip`):
 un_mova.bat` and open <http://127.0.0.1:8765>. The first answer can take longer while the
    model loads; later answers take about 2–25 s (multi-turn replanning up to about 50 s).
 5. `.\stop_mova.bat` (or Ctrl+C) to stop.
+
+## Deliverables
+
+| Path | Content |
+|---|---|
+| `deliverables/report/MOVA_Report.pdf` (+ `.tex`, `references.bib`) | 4-page report |
+| `deliverables/presentation/MOVA_Presentation.pptx` / `.pdf` | 3 slides with speaker notes |
+| `deliverables/presentation/PRESENTATION_GUIDE.md`, `DEMO_SCRIPT.md` | timing, what to say, demo steps, recovery, Q&A |
+| `deliverables/screenshots/` | genuine screenshots of the running dashboard |
+| `deliverables/testing/TEST_REPORT.md`, `TEST_RESULTS.json`, `KNOWN_LIMITATIONS.md` | final test evidence |
+| `deliverables/source/MOVA_Source.zip` | source package (`scripts/package_source.py`) |
 
 ## Tests
 

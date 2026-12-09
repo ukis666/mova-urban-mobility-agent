@@ -46,6 +46,7 @@ body { display: flex; flex-direction: column; height: 100vh; }
 .scenario div { display: flex; flex-direction: column; }
 .scenario .k { color: #8f9bb6; text-transform: uppercase; font-size: 10px; letter-spacing: .6px; }
 .scenario .v { font-weight: 600; color: #fff; }
+.route-check { margin-top: 8px; padding: 5px 8px; border-radius: 8px; background: #fff3e0; border: 1px solid #f2a541; color: #5a3a00; font-size: 12.5px; }
 .alerts { flex-basis: 100%; display: flex; gap: 6px; flex-wrap: wrap; font-size: 12px; }
 .alerts .alert { background: #5a1f1f; border: 1px solid #c94a4a; color: #ffd9d9; border-radius: 6px; padding: 2px 8px; }
 #map line.road.closed { stroke: #2b2b2b !important; stroke-dasharray: 4 3; }
@@ -66,7 +67,7 @@ body { display: flex; flex-direction: column; height: 100vh; }
 .card-head .sub { font-size: 12px; color: var(--muted); }
 .badge { font-size: 10px; font-weight: 600; background: #eef2ff; color: var(--brand); padding: 2px 6px; border-radius: 6px; margin-left: 6px; vertical-align: middle; }
 
-.map-card { flex: 2.3 1 0; }
+.map-card { flex: 1.7 1 0; }
 .legend { display: flex; gap: 12px; font-size: 11px; color: var(--muted); margin-left: auto; flex-wrap: wrap; }
 .legend .sw { display: inline-block; width: 16px; height: 4px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
 .sw.light { background: var(--light); } .sw.moderate { background: var(--moderate); } .sw.heavy { background: var(--heavy); }

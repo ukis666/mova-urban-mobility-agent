@@ -1,0 +1,211 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=1.8cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit}
+\usepackage[hidelinks]{hyperref}
+\usepackage{caption}
+\captionsetup{font=small,skip=3pt}
+\setlist{nosep,leftmargin=1.2em}
+\setlength{\parskip}{2pt}
+\graphicspath{{../screenshots/}}
+
+\title{\vspace{-1.2cm}\textbf{MOVA: an MCP-based Urban Mobility Agent with a Local LLM}\\[2pt]
+\large CSE452 Natural Language Processing --- Term Project Report}
+\author{\small Group members: \textit{[GROUP MEMBER NAMES AND STUDENT IDS --- to be filled in by the group]}}
+\date{\small December 2026}
+
+\begin{document}
+\maketitle
+\vspace{-0.8cm}
+
+\section{Problem and objective}
+Urban trips involve trade-offs between time, cost, walking, transfers and reliability that change
+with the time of day and with disruptions. MOVA is a conversational agent that plans trips in a
+fictional, simulated city. A user asks in English or Turkish (``I only have 2.5 credits, how do I
+get from home to the university?''); the agent discovers tools from a student-developed
+\emph{Model Context Protocol} (MCP) server~\cite{mcpspec}, decides which tools to call, evaluates
+the results and answers with grounded numbers. The objective, following the course handout, is an
+agent with dynamic tool selection and observation-driven decisions --- not a prompt-only chatbot
+and not a fixed tool sequence --- running entirely on a local model.
+
+\section{Architecture}
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[font=\scriptsize, node distance=4mm and 7mm,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=8mm, fill=#1},
+  box/.default=white, arr/.style={-{Stealth[length=1.6mm]}, thick}]
+\node[box=blue!6] (ui) {Browser dashboard\\map $\cdot$ clock $\cdot$ chat\\route table $\cdot$ MCP trace};
+\node[box=blue!6, right=of ui] (web) {FastAPI web layer\\sessions, task state};
+\node[box=orange!10, right=of web] (agent) {Agent loop\\(bounded, guards)};
+\node[box=green!8, above=of agent] (llm) {Ollama\\Qwen3-4B-Instruct};
+\node[box=orange!10, right=of agent] (client) {MCP client\\(stdio)};
+\node[box=red!7, right=12mm of client] (server) {MOVA MCP server\\6 agent tools, 1 dashboard\\tool, 3 resources};
+\node[box=gray!10, below=of server] (domain) {Domain engines: city graph,\\traffic, routing, economics};
+\draw[arr] (ui) -- (web); \draw[arr] (web) -- (agent);
+\draw[arr, <->] (agent) -- node[right]{\tiny chat + tool specs} (llm);
+\draw[arr] (agent) -- (client); \draw[arr, <->] (client) -- node[above]{\tiny JSON-RPC} (server);
+\draw[arr] (server) -- (domain);
+\draw[arr, dashed] (web.south) |- ++(0,-0.75) -| node[pos=0.25, below]{\tiny dashboard: resources + control\_simulation via the same MCP client} (client.south);
+\end{tikzpicture}
+\caption{MOVA components. The LLM never calls Python functions directly: every tool call goes
+through the MCP client to the MCP server process.}
+\end{figure}
+
+The \textbf{MCP server} (Python MCP SDK~\cite{mcppython}, stdio transport) owns the simulated
+world: the city graph, the simulation clock, the seeded traffic scenario and active disruptions.
+The \textbf{MCP client} starts the server as a subprocess, performs the MCP handshake and lists
+tools at runtime (\texttt{tools/list}). The \textbf{agent} converts the discovered tool schemas to
+the model's tool format, runs a bounded loop (at most 6 model steps) and records every call in a
+trace that the dashboard shows separately from the chat. The \textbf{web layer} (FastAPI) serves a
+single-page dashboard; the dashboard reads map, traffic and clock data through MCP resources and
+controls the clock and disruptions through a dashboard-only MCP tool that is hidden from the agent.
+
+\section{MCP server and tools}
+\begin{table}[h]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+Tool (agent-visible) & Purpose and result \\
+\midrule
+\texttt{get\_simulation\_context} & Day, time, period, scenario id, seed, revision, home location. \\
+\texttt{resolve\_location} & Maps a place phrase (EN/TR, aliases) to a location id; \texttt{resolved}, \texttt{ambiguous} with candidates, or \texttt{not\_found}. \\
+\texttt{get\_traffic\_conditions} & Current traffic per road: level, travel-time factor, active profiles, closures. \\
+\texttt{calculate\_route\_options} & Walk, bus, metro, car and mixed options with legs, time, arrival, total cost and breakdown, walking, transfers, traffic delay, delay risk, reliability; checks budget, deadline, walking and transfer limits; optional departure time and preference. \\
+\texttt{compare\_route\_options} & Side-by-side comparison of earlier route ids with best-by categories. \\
+\texttt{check\_route} & Re-validates an earlier route on the current state: ok / delayed / changed / blocked, reasons, and arguments for a new plan. \\
+\midrule
+\texttt{control\_simulation} (dashboard) & Play/pause/speed/advance/set time, new scenario, add/clear disruptions. \\
+\bottomrule
+\end{tabularx}
+\caption{MCP tools. Resources: \texttt{mova://city/map}, \texttt{mova://simulation/context}, \texttt{mova://traffic/current}.}
+\end{table}
+
+All results are structured JSON with explicit error codes (unknown location, invalid budget,
+no route, unknown route id) and carry the world \emph{revision} (scenario, day, time and
+disruption set), so every number can be traced to one simulation state.
+\textbf{Simulation.} The city has 138 intersections, 170 road segments, 33 named locations, five
+bus lines and two metro lines. Traffic is generated per scenario from a seed with weekday/weekend
+and peak profiles: the same seed always gives the same traffic, a new seed gives a different but
+plausible day. Buses share roads with cars and slow down in traffic; the metro does not.
+\textbf{Economics.} Car cost = fuel (distance-based plus extra fuel for congestion delay) +
+operating cost + destination parking, with access and parking time; bus and metro fares with a
+transfer discount; time-dependent frequencies and service hours. Every option's cost breakdown
+sums exactly to its total, which is enforced by consistency tests.
+
+\section{Agent behaviour and dynamic decisions}
+The model receives the user message, the conversation history (final answers only, never model
+reasoning), an optional task-state note and the discovered tools. It decides which tools to call
+and in which order; the agent executes each call through MCP and feeds the observation back.
+Different requests lead to different tool sets (Section~\ref{sec:tests}). Decisions based on
+intermediate results include asking the user when a place is ambiguous, stopping with an
+explanation when a place is unknown or a budget is invalid, choosing a within-budget option when
+the fastest option breaks the budget, and \emph{replanning}: when \texttt{check\_route} reports a
+route as blocked (e.g. a suspended bus line) the model calculates new options and explains what
+changed. Because a 4B model makes characteristic mistakes, the agent validates (but never
+replaces) the model's choices:
+\begin{itemize}
+\item \textbf{Argument grounding.} Optional arguments the user never stated (budgets, deadlines,
+departure times) are removed before the call; hard limits the user did state (also in earlier
+turns) are added if the model left them out.
+\item \textbf{Answer check.} Numbers with units and clock times in the final answer must occur in
+the turn's tool results; ``only option'', ``unknown place'', probability and
+fastest/cheapest/most-reliable claims are checked against the structured results. A failing
+answer is sent back once with a correction request; if it still fails, a deterministic summary of
+the verified route data is shown instead.
+\item \textbf{Bounded control.} Duplicate calls are blocked, unknown tools rejected, at most one
+replanning request and one correction per turn, and a hard step limit guarantees termination.
+\end{itemize}
+Model thinking output is disabled (\texttt{think=false}) and any reasoning markers are stripped
+before display; reasoning is never stored or logged.
+
+\section{Technologies and local model}
+Python 3.11, MCP Python SDK 2.3.0, FastAPI and Uvicorn, httpx, pytest; plain JavaScript and SVG for
+the dashboard. The model is \textbf{Qwen3-4B-Instruct-2507}~\cite{qwen3} (Q4\_K\_M, 4.0\,B
+parameters) served locally by Ollama~\cite{ollama} 0.40.13 with tool calling; context 8192 tokens,
+temperature 0.2. Hardware: AMD Ryzen 7 5800H, Radeon RX 6600M (Vulkan backend, model fully in
+VRAM, about 3.9\,GB), 16\,GB RAM. The non-thinking instruct variant replaced the thinking variant
+after measurement: the acceptance suite took 45\,s instead of 346\,s with equal pass rate. Tool
+results are sent to the model in a compact form (same numbers, no map geometry) because prompt
+processing dominates latency on this GPU.
+
+\section{Tests and results}\label{sec:tests}
+\textbf{Deterministic tests} (no LLM): 148 pytest tests covering the city graph, seeded traffic
+(same seed $\rightarrow$ same traffic, different seeds vary, weekday/weekend and peak profiles),
+routing, transport economics and numerical consistency (totals, breakdowns, arrival times,
+transfers), disruptions and re-validation, constraint memory, the answer checks, and the real MCP
+protocol (server subprocess and client; discovery, calls, errors, resources). Agent-loop mechanics
+are tested with a scripted \emph{mocked} model and the real MCP server; these are labelled as
+mocked and are not used as acceptance evidence.
+
+\textbf{Real-model acceptance} (Qwen3-4B via Ollama, fixed-seed Test Mode, Monday 08:15):
+\textbf{13/13 scenarios passed} (total 234\,s; single requests 2--24\,s; two-turn scenarios about 45--60\,s). Earlier development runs that failed (10/11 and 11/13) are kept in the repository; each failure led to one of the guards in Section~4. Table~\ref{tab:scen} lists representative scenarios with the tools the model chose.
+
+\begin{table}[h]
+\centering\footnotesize
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}p{4.9cm}>{\raggedright\arraybackslash}Xr@{}}
+\toprule
+Category & Request & Tools chosen by the model (final turn) & Time \\
+\midrule
+Single-tool & ``What day and time is it in the simulation?'' & \texttt{get\_simulation\_context} & 5\,s \\
+No-tool & ``Explain what a public-transport transfer means.'' & none & 2\,s \\
+Multi-tool & ``Find a route from my home to the university. Compare the cheapest and fastest options.'' & \texttt{resolve\_location}\,$\times$2, \texttt{calculate\_route\_options} & 21\,s \\
+Multi-tool & ``I only have 2.5 credits. How can I get from home to the university?'' & \texttt{resolve\_location}\,$\times$2, \texttt{calculate\_route\_options} (budget 2.5) + 1 correction & 24\,s \\
+Multi-tool (TR) & ``Evden üniversiteye en ucuz rota hangisi?'' & \texttt{resolve\_location}\,$\times$2, \texttt{calculate\_route\_options} & 19\,s \\
+Intermediate result & ``Plan a trip from home to the station.'' & \texttt{resolve\_location}\,$\times$2 $\rightarrow$ ambiguous, asks which station & 5\,s \\
+Intermediate result & ``I only have 4 credits \dots'' / ``And to the hospital?'' & \texttt{resolve\_location}, \texttt{calculate\_route\_options} (budget kept) + 1 correction & 59\,s \\
+Intermediate result & Fastest route / [Bus 1 suspended] / ``Does my route still work?'' & \texttt{check\_route} $\rightarrow$ blocked, replan step, \texttt{calculate\_route\_options} & 47\,s \\
+Failure/invalid & ``How do I get from home to the Moon Base?'' & \texttt{resolve\_location} $\rightarrow$ not\_found (after 1 correction) & 5\,s \\
+Failure/invalid & ``\dots hospital with a budget of -5 credits.'' & \texttt{resolve\_location}\,$\times$2, \texttt{calculate\_route\_options} $\rightarrow$ invalid budget & 4\,s \\
+\bottomrule
+\end{tabularx}
+\caption{Real-model scenarios from the final run (all passed). Times include all model calls.}
+\label{tab:scen}
+\end{table}
+
+A clean-environment test extracted the source ZIP into an empty folder, ran the documented setup
+(new virtual environment, pinned dependencies: 72\,s), passed all deterministic tests, started the
+dashboard, answered a chat request through MCP and stopped cleanly with the shutdown script.
+
+\begin{figure}[!b]
+\centering
+\includegraphics[width=0.78\linewidth]{05_conversation_replanning.png}
+\caption{Real dashboard after a line suspension: \texttt{check\_route} reports the planned route
+as blocked, a replanning step follows and the new options are compared (map left, chat and MCP
+trace right).}
+\end{figure}
+
+\section{Advantages and limitations}
+\textbf{Advantages.} Fully local (no cloud API, no keys); clean MCP separation, with tools
+discovered at runtime and the same server used by agent and dashboard; reproducible scenarios by
+seed; every number in the interface comes from deterministic engines and is traceable to a
+revision; observable decisions in the MCP trace; bilingual input.
+\textbf{Limitations.} The 4B model often drafts an answer before calling tools on follow-up
+questions; the answer check catches this at the cost of an extra model call, so multi-turn turns
+take about 45--60\,s on this laptop GPU (single requests 2--25\,s). Wording outside the checked
+claims may be loose, and constraint detection is pattern-based. The city and its economics are
+fictional and simplified; delay risk is an estimate, not a probability. Conversations are kept in
+server memory only.
+
+\section{Individual contributions}
+\textit{[To be filled in by the group: each member's name and actual contribution, e.g. MCP server
+and tools, agent loop, simulation and economics, dashboard, testing, report and presentation. All
+members must understand the complete system.]}
+
+\vspace{2pt}\noindent\textbf{AI assistance disclosure.} Parts of the implementation and
+documentation were developed with the help of AI coding assistants (Claude Code, Codex); all
+results reported here come from real runs of the submitted code.
+
+\small
+\bibliographystyle{plain}
+\bibliography{references}
+\end{document}

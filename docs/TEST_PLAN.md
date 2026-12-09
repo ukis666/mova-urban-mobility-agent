@@ -103,7 +103,11 @@ Real-model multi-turn scenarios: **P5-S1** follow-up "And to the hospital?" keep
 budget; **P5-S2** fastest route → dashboard suspends Bus 1 → "Does my route still work?" →
 `check_route` blocked → new plan calculated and explained.
 
-## 7. Phase 6 tests (planned)
+## 7. Phase 6 tests (final QA)
 
-Clean-environment setup from the README, ZIP extraction, final demo walkthrough of all five
-academic categories.
+- Category-claim check unit test (`test_phase5.py::test_category_claims_match_route_summary`).
+- Final real-model regression (13 scenarios, all five categories): `docs/test_results/phase6/`.
+- Clean-environment test: source ZIP extracted to an empty folder → `scripts\setup_windows.ps1`
+  → pytest → `run_mova.bat` → `/api/health` → one chat request → `stop_mova.bat`.
+- Timed demo rehearsal in Demo Mode (seed 452) in the browser; genuine screenshots captured.
+- Summary for submission: `deliverables/testing/TEST_REPORT.md` and `TEST_RESULTS.json`.

@@ -1,6 +1,6 @@
 # Project State
 
-_Last updated: 2026-12-09 — Phase 0 PASS, Phase 1 PASS, LLM optimisation PASS, Phase 2 PASS, Phase 3 PASS, Phase 4 PASS, Phase 5 PASS. Waiting for user approval before Phase 6._
+_Last updated: 2026-12-09 — Phase 0 PASS, Phase 1 PASS, LLM optimisation PASS, Phase 2 PASS, Phase 3 PASS, Phase 4 PASS, Phase 5 PASS, Phase 6 PASS. All phases complete._
 
 ## Environment (verified 2026-12-09)
 
@@ -47,6 +47,14 @@ _Last updated: 2026-12-09 — Phase 0 PASS, Phase 1 PASS, LLM optimisation PASS,
 | Attribution policy | `.claude/settings.json`, `AGENTS.md` §7 | Applied (D-011) |
 
 ## Latest test evidence
+
+- Phase 6 (final): `pytest -q` **148 passed**; real-model regression **13/13**
+  (`docs/test_results/phase6/acceptance_20261209_185344_final`, 233.5 s total, slowest single
+  request 24.3 s); clean-environment test from the source ZIP (setup 72 s, 148 passed, health ok,
+  chat via MCP 18.3 s, clean stop); timed demo rehearsal in Demo Mode (6.2 s, 24.8 s, 42 s, 7 s).
+  Summary: `deliverables/testing/TEST_REPORT.md`.
+
+### Phase 5 evidence (historical)
 
 - `pytest -q`: 147 passed (adds 16 Phase 5 tests, 1 MCP and 1 mocked-agent replanning test).
 - Phase 5 real-model regression (Test Mode, 13 scenarios incl. multi-turn P5-S1/P5-S2):

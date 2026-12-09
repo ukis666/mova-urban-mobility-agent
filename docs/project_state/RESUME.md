@@ -1,12 +1,12 @@
 # RESUME
 
-- **Current phase / subtask:** Phase 5 complete (PASS). **Stopped — waiting for user approval to
-  start Phase 6.** Approval policy: one phase per approval (brief §13.1).
-- **Last verified checkpoint:** Phase 5 — `pytest -q` 147 passed; real-model regression
-  13/13 (225.7 s) in Test Mode (`docs/test_results/phase5/`); dashboard checked in the browser.
-- **Latest commit:** `git log --oneline -3` — "feat: add disruptions, route re-validation and
-  conversation memory" on top of `b93a520` (Phase 4).
-- **Working tree:** clean after the Phase 5 commit (verify with `git status`).
+- **Current phase / subtask:** Phase 6 complete (PASS) — all phases done. No further phase is
+  defined; wait for user instructions.
+- **Last verified checkpoint:** `pytest -q` 148 passed; final real-model regression 13/13
+  (`docs/test_results/phase6/`); clean-environment test from the ZIP; demo rehearsal in the browser.
+- **Latest commit:** `git log --oneline -3` — "docs: add final deliverables" (Phase 6).
+- **Working tree:** clean after the Phase 6 commit (the user's own untracked videos/downloads in
+  the project root are not part of the project and must not be committed or deleted).
 - **Model config:** `qwen3:4b-instruct`, think off, ctx 8192, temp 0.2 (D-012).
 - **Simulation:** `MOVA_SIM_MODE` = random (default) | demo | test; `MOVA_SIM_RESUME=1` (D-017).
 - **Blockers:** none.
@@ -25,10 +25,10 @@ Economics coefficients live only in `scripts/build_city.py`; re-run it after edi
 
 ## Exact next action
 
-After the user approves Phase 6: clean-environment setup test from the README (fresh venv),
-final test report across all phases, ≤5-page report and ≤3-slide presentation, demo script
-(five academic categories, including the P5-S2 disruption demo from the dashboard), source ZIP
-check (no secrets, weights, caches, runtime state).
+None pending. Open items for the group: fill in member names/IDs and contributions in
+`deliverables/report/MOVA_Report.tex` (rebuild with pdflatex + bibtex) and in the slide footer
+(`scripts/build_presentation.py`, rebuild with python-pptx, export PDF from PowerPoint); rehearse
+the slides. After any code change: commit, then `scripts/package_source.py` to rebuild the ZIP.
 
 ## Optional: attribution correction (only with explicit user approval)
 

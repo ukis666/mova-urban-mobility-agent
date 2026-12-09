@@ -40,3 +40,11 @@ Thumbs.db
 
 # Local Claude Code settings
 .claude/settings.local.json
+
+# LaTeX build files (the PDF and sources are committed)
+deliverables/report/*.aux
+deliverables/report/*.log
+deliverables/report/*.out
+deliverables/report/*.blg
+deliverables/report/*.bbl
+deliverables/report/*.synctex.gz

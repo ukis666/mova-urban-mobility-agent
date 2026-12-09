@@ -297,3 +297,24 @@ arguments and answers; the model still chooses every tool call):
 - Session restore: `GET /api/session` returns the session's messages, last routes and task
   state; the page restores the chat, route table and map after a reload.
 
+## D-023 — Final deliverables and packaging (2026-12-09)
+
+- `deliverables/source/MOVA_Source.zip` is built by `scripts/package_source.py` with `git archive`
+  from the committed HEAD (refuses uncommitted tracked changes), so untracked local files,
+  virtual environments, caches, runtime state and weights cannot enter it. Development working
+  notes (`MOVA_PROJECT_BRIEF.md`, `AGENTS.md`, `CLAUDE.md`, `docs/project_state/`) stay in the
+  repository only; the brief contains a machine-specific path. The script audits the ZIP for
+  forbidden paths, required files and machine-specific paths.
+- `stop_mova.bat` stops only a Python process listening on the MOVA port (and its MCP child).
+- Test report (`scripts/build_test_report.py`) and slides (`scripts/build_presentation.py`) are
+  generated from real results (`TEST_RESULTS.json`) so numbers match across report, slides and
+  test report. python-pptx is a build-time tool only (not in `requirements.txt`); the PDF is
+  exported by PowerPoint.
+- Answer check extended with fastest/cheapest/most-reliable claim verification (English) after the
+  Phase 5 browser finding; dashboard: route table preselects the best option within the stated
+  constraints, the left column gives the route table more height, a route-check notice shows
+  `check_route` results verbatim under the reply, and static assets carry a version query to
+  avoid stale browser caches.
+- Group member names and contributions are labelled placeholders in the report and slides; they
+  must be filled in by the group (open item).
+

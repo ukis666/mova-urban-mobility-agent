@@ -572,6 +572,12 @@ function addMessage(cls, html) {
   return div;
 }
 
+// Route re-validation results shown verbatim from the MCP tool result (not model text).
+function routeCheckNote(result) {
+  const checks = (result.trace || []).filter((e) => e.tool === "check_route" && e.result && e.result.ok && e.result.status !== "ok");
+  return checks.map((e) => `<div class="route-check">⚠ Route check (MCP): <b>${esc(e.result.status)}</b> — ${esc((e.result.reasons || []).join("; "))}</div>`).join("");
+}
+
 async function send(text) {
   text = text.trim();
   if (!text) return;
@@ -587,11 +593,11 @@ async function send(text) {
     state.sessionId = result.session_id;
     localStorage.setItem("mova.session", state.sessionId);
     pending.remove();
-    addMessage("assistant", renderText(result.reply) + `<span class="meta">${result.tool_calls} tool call(s) · ${Math.round((Date.now() - t0) / 1000)}s</span>`);
+    addMessage("assistant", renderText(result.reply) + routeCheckNote(result) + `<span class="meta">${result.tool_calls} tool call(s) · ${Math.round((Date.now() - t0) / 1000)}s</span>`);
     renderTrace(result, text);
     if (result.routes) {
       state.routes = result.routes;
-      state.selectedRouteId = result.routes.summary.best_match_route_id || result.routes.summary.fastest_route_id;
+      state.selectedRouteId = result.routes.summary.best_match_route_id || result.routes.summary.fastest_valid_route_id || result.routes.summary.fastest_route_id;
       renderRoutes();
       drawRoutes();
     }
@@ -617,7 +623,7 @@ async function restoreSession() {
     for (const m of s.messages) addMessage(`${m.role === "user" ? "user" : "assistant"} restored`, m.role === "user" ? esc(m.content) : renderText(m.content));
     if (s.routes) {
       state.routes = s.routes;
-      state.selectedRouteId = s.routes.summary.best_match_route_id || s.routes.summary.fastest_route_id;
+      state.selectedRouteId = s.routes.summary.best_match_route_id || s.routes.summary.fastest_valid_route_id || s.routes.summary.fastest_route_id;
       renderRoutes();
       if (state.nodes) drawRoutes();
     }
