@@ -29,6 +29,11 @@ How to work:
   - fare_credits is the total trip cost (car: fuel, congestion fuel, operating cost, parking).
     Explain trade-offs (time, cost, reliability, walking) using the listed values only.
   - A preference ("I prefer fast", "reliable") is a soft wish, not a limit: pass it as preference.
+  - To find out whether a route planned earlier still works (traffic changes, closures, suspended
+    lines), call check_route with its route_id; if it is not "ok", calculate new options and
+    explain what changed. Never give on-time probabilities; delay_risk_min is only an estimate.
+- A "[MOVA task state]" note may describe the current trip and constraints from earlier turns;
+  use it for follow-up questions, but recompute numbers with the tools.
 - Call a tool again only when the previous results are insufficient. Stop calling tools once
   you have what you need.
 
@@ -45,8 +50,22 @@ FINAL_ANSWER_NUDGE = (
 )
 
 ANSWER_CHECK_NUDGE = (
-    "[MOVA system note] Your answer was not sent: it contains values that do not appear in any tool "
-    "result ({values}). Call the tool that computes them (for routes: calculate_route_options), or "
-    "answer using only values from tool results. Reply in the user's language."
+    "[MOVA system note] Your answer was not sent: it contains values or claims that are not supported "
+    "by any tool result ({values}). Call the tool that checks them (places: resolve_location; routes: "
+    "calculate_route_options), or "
+    "answer using only values from tool results. Do not mention this note or the rejected values. "
+    "Reply in the user's language."
 )
 
+PLACE_CHECK_NUDGE = (
+    "[MOVA system note] Your answer was not sent: you said a place does not exist without checking. "
+    "The city has places that are not in your memory. Your next message must be only a "
+    "resolve_location tool call with the place name exactly as the user wrote it; then answer from "
+    "its result."
+)
+
+REPLAN_NUDGE = (
+    "[MOVA system note] check_route reported that the planned route no longer works. Call "
+    "calculate_route_options now with these arguments: {args}. Then explain briefly what changed and "
+    "recommend one of the new options. Reply in the user's language."
+)

@@ -165,3 +165,27 @@ def stated_constraints(text: str) -> dict[str, Any]:
     elif re.search(r"\b(no|without|zero)\s+(transfers?|changes?)\b|aktarmasız|aktarma (yapmadan|olmadan|istemiyorum)", text, re.I):
         out["max_transfers"] = 0
     return out
+
+
+_CLEAR = {
+    "max_fare_credits": re.compile(r"(no|without|forget|ignore|drop|remove)\s+(the\s+|my\s+|a\s+)?(budget|price limit|cost limit)|bütçe(\s+sınırı)?\s*(yok|önemli değil|olmasın)", re.I),
+    "max_walking_m": re.compile(r"(no|without|forget|ignore)\s+(the\s+|a\s+)?walking limit|yürüme sınırı\s*(yok|olmasın)", re.I),
+    "max_transfers": re.compile(r"transfers?\s+(are|is)\s+(ok|fine|allowed)|(forget|ignore)\s+(the\s+)?transfer limit|aktarma\s+(olabilir|sorun değil)", re.I),
+}
+PERSISTENT = ("max_fare_credits", "max_walking_m", "max_transfers")
+
+
+def conversation_constraints(user_texts: list[str]) -> dict[str, Any]:
+    """Hard constraints in force for the latest message: budget, walking and transfer limits stated
+    earlier in the conversation persist (later statements override, explicit removals clear them);
+    a deadline applies only when stated in the latest message (deadlines are trip-specific)."""
+    out: dict[str, Any] = {}
+    for i, text in enumerate(user_texts):
+        latest = i == len(user_texts) - 1
+        for key, pat in _CLEAR.items():
+            if pat.search(text or ""):
+                out.pop(key, None)
+        for k, v in stated_constraints(text or "").items():
+            if k in PERSISTENT or latest:
+                out[k] = v
+    return out

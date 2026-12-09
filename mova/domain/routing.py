@@ -99,7 +99,7 @@ def _neighbours(city: City, state: tuple, modes: set[str], world: Snapshot, t_no
             yield ("walk", nb), Segment("walk", node, nb, distance_m=road.length_m,
                                         time_min=road.length_m / walk_speed, road=road.name)
         for line in city.lines.values():
-            if line.mode in modes and node in line.stops:
+            if line.mode in modes and node in line.stops and line.id not in world.suspended_lines:
                 total = world.minute + int(t_now)
                 hw = headway_at(city, line.headway_min, (world.day + total // MIN_PER_DAY) % 7, total % MIN_PER_DAY)
                 if hw is None:  # no service at this time (night)
@@ -117,6 +117,9 @@ def _neighbours(city: City, state: tuple, modes: set[str], world: Snapshot, t_no
                     hop = hop if j > idx else tuple(reversed(hop))
                     free = t = dist = 0.0
                     names: list[str] = []
+                    hop_roads = [city.road_between(u, v) for u, v in zip(hop, hop[1:])]
+                    if any(r.name in world.closed_roads for r in hop_roads):
+                        continue  # bus cannot pass a closed road (no diversion modelled)
                     for u, v in zip(hop, hop[1:]):
                         road = city.road_between(u, v)
                         f = road.length_m / (_car_speed(city, road.road_class) * float(city.speeds["bus_factor_of_car"]))
@@ -136,6 +139,8 @@ def _neighbours(city: City, state: tuple, modes: set[str], world: Snapshot, t_no
         yield ("walk", node), Segment("alight", node, node, line=line.id)
     elif ctx == "car":
         for nb, road in city.adjacency[node]:
+            if road.name in world.closed_roads:
+                continue
             free = road.length_m / _car_speed(city, road.road_class)
             t = free * world.factor(road.name, road.road_class, t_now)
             yield ("car", nb), Segment("car", node, nb, distance_m=road.length_m, time_min=t,
@@ -148,6 +153,7 @@ def evaluate_car_path(city: City, world: Snapshot, path: list[str], dest_node: s
     Used to compare the same road route under different traffic states (monotonicity) and to
     re-check a previously chosen route after traffic changed."""
     free = t = dist = 0.0
+    closed = sorted({city.road_between(u, v).name for u, v in zip(path, path[1:])} & world.closed_roads)
     for u, v in zip(path, path[1:]):
         road = city.road_between(u, v)
         f = road.length_m / _car_speed(city, road.road_class)
@@ -157,7 +163,7 @@ def evaluate_car_path(city: City, world: Snapshot, path: list[str], dest_node: s
     car = car_costs(city, dist, t - free, dest_node or path[-1])
     return {"driving_min": round(t, 1), "traffic_delay_min": round(t - free, 1), "distance_m": round(dist),
             "fuel_l": car["fuel_l"], "cost_credits": car["total_credits"], "cost_breakdown": car["cost_breakdown"],
-            "revision": world.revision}
+            "closed_roads_on_path": closed, "revision": world.revision}
 
 
 def _search(city: City, origin: str, dest: str, modes: set[str], world: Snapshot) -> list[Segment] | None:
@@ -509,4 +515,79 @@ def compare_options(city: City, route_ids: list[str], *, world: Snapshot,
             "walking_m": a["walking_distance_m"] - b["walking_distance_m"],
             "transfers": a["transfers"] - b["transfers"],
         }
+    return out
+
+
+def check_route(city: City, route_id: str, previous: dict, previous_scenario: dict, args: dict, *,
+                world: Snapshot, delay_tolerance: float = 0.15) -> dict:
+    """Re-validate a previously calculated route on the current world state (brief §13.7).
+
+    The same journey (same legs) is checked for blocking disruptions (closed road on a car or bus
+    leg, suspended line); the same mode profile is recalculated now with the same constraints to
+    report the current time, arrival and cost. Status: "ok", "delayed" (more than
+    `delay_tolerance` slower, or a constraint now violated), "changed" (the engine now uses a
+    different path for this option) or "blocked"."""
+    parts = route_id.split(":")
+    blocked: list[str] = []
+    for leg in previous.get("legs", []):
+        if leg["mode"] in ("car", "bus"):
+            for road in leg.get("roads", []):
+                if road in world.closed_roads:
+                    blocked.append(f"{road} is closed ({leg['mode']} leg)")
+        if leg.get("line") and leg["line"] in world.suspended_lines:
+            blocked.append(f"line {leg['line']} is suspended")
+    blocked = list(dict.fromkeys(blocked))
+    keep = {k: v for k, v in args.items() if k in ("max_fare_credits", "max_walking_m", "max_transfers",
+                                                   "arrive_by", "avoid_modes")}
+    current_opt = None
+    current_scen = None
+    note = None
+    try:
+        now = calculate_options(city, parts[1], parts[2], world=world, **keep)
+        current_scen = now["scenario"]
+        current_opt = next((o for o in now["options"] if o["route_id"] == route_id), None)
+        best = {k: now["summary"].get(k) for k in ("fastest_valid_route_id", "cheapest_valid_route_id",
+                                                   "fastest_route_id", "cheapest_route_id")}
+    except RoutingError as exc:
+        best = {}
+        note = exc.message
+    same_path = bool(current_opt) and [(l["mode"], l["line"], l["from"], l["to"]) for l in current_opt["legs"]] == \
+        [(l["mode"], l["line"], l["from"], l["to"]) for l in previous.get("legs", [])]
+    reasons = list(blocked)
+    if blocked:
+        status = "blocked"
+    elif current_opt is None:
+        status = "blocked"
+        reasons.append("this option is no longer available at the current time")
+    else:
+        status = "ok"
+        if not same_path:
+            status = "changed"
+            reasons.append("the engine now uses a different path for this option")
+        if current_opt["total_time_min"] > previous["total_time_min"] * (1 + delay_tolerance):
+            status = "delayed"
+            reasons.append(f"travel time rose from {previous['total_time_min']} to {current_opt['total_time_min']} min")
+        if previous.get("satisfies_all_constraints") and not current_opt["satisfies_all_constraints"]:
+            status = "delayed"
+            reasons.append("a stated constraint is no longer met")
+
+    def brief(o):
+        return None if o is None else {k: o[k] for k in ("label", "total_time_min", "arrival_time", "fare_credits",
+                                                          "satisfies_all_constraints")}
+
+    out = {
+        "ok": True, "route_id": route_id, "status": status, "still_valid": status in ("ok",),
+        "reasons": reasons,
+        "previous": {**brief(previous), "revision": previous_scenario.get("revision")},
+        "current": None if status == "blocked" or current_opt is None else {**brief(current_opt), "revision": current_scen["revision"]},
+        "active_disruptions": [d["description"] for d in world.describe().get("disruptions", [])],
+        "current_best_route_ids": best,
+        "advice": ("The route is still valid." if status == "ok" else
+                   "Do not quote numbers yet: call calculate_route_options with the replan_with arguments to get "
+                   "the new options, then recommend one."),
+    }
+    if status != "ok":
+        out["replan_with"] = {"origin_id": parts[1], "destination_id": parts[2], **keep}
+    if note:
+        out["note"] = note
     return out

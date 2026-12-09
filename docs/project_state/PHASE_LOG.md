@@ -70,3 +70,13 @@ Append-only, newest last.
   breakdown, constraints column only when used, no horizontal scrolling.
 - Tests: 128 passed; real-model regression 11/11 (117.2 s); browser check.
 
+## 2026-12-09 — Phase 5: agent behaviour and UI completion — PASS
+- Disruptions in the world state (road closure, incident, line suspension) with dashboard controls,
+  alert chips and map marking; deterministic revision suffix (D-021).
+- `check_route` MCP tool; bounded replanning step when a route is blocked or delayed (D-021).
+- Conversation task state and constraint memory across turns; suggested route call in the answer
+  correction; deterministic grounded fallback; probability-claim check; session restore (D-022).
+- Real-model findings fixed during the phase: model stopped after "route blocked" without a new
+  plan; follow-up answered from history; English text detected as Turkish ("ı" with IGNORECASE).
+- Tests: 147 passed; real-model regression 13/13 (225.7 s).
+

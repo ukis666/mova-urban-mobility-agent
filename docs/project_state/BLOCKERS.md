@@ -2,7 +2,7 @@
 
 ## Open
 
-_None._ Phase 5 needs user approval only.
+_None._ Phase 6 needs user approval only.
 
 ## Decisions awaiting the user
 
@@ -25,7 +25,11 @@ _None._
 
 - **R-6 Small-model answer quality.** The model still sometimes adds loose wording (e.g. calling
   walking public transport, or saying an unstated budget is met). Numbers are checked (D-020);
-  wording and constraint memory across turns are Phase 5 items.
+  constraint memory across turns is in place (D-022). The model often drafts an answer before
+  calling the route tool on follow-ups; the answer check catches it, at a cost of one extra model
+  call (multi-turn turns take 30–45 s). Category wording is not fully checked yet (in the browser
+  demo the model called the car "most reliable" while the table marked walking as most
+  reliable); numbers, "only option" and "unknown place" claims are checked.
 
 ## Resolved
 

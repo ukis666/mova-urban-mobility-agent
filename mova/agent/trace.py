@@ -62,6 +62,9 @@ def summarize_result(tool: str, data: Any) -> str:
             roads = data.get("roads", [])
             top = roads[0] if roads else None
             return f"{len(roads)} roads" + (f"; busiest {top['road']} ({top['traffic_level']}, x{top['travel_time_factor']})" if top else "")
+        if tool == "check_route":
+            why = "; ".join(data.get("reasons", [])[:2])
+            return f"route {data.get('status')}" + (f": {why}" if why else "")
         if tool == "get_simulation_context":
             return f"{data.get('day')} {data.get('time')}, scenario {data.get('scenario_id')}, seed {data.get('seed')}"
     except (KeyError, TypeError):

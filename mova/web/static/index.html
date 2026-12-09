@@ -43,12 +43,22 @@
         <option value="random">Random</option><option value="demo">Demo (fixed)</option><option value="test">Test (fixed)</option>
       </select>
       <button class="sim-btn" id="sim-new" title="Generate a new scenario (new traffic realisation)">Generate New Scenario</button>
+      <span class="sep"></span>
+      <select id="dis-kind" title="Disruption type">
+        <option value="road_closure">Close road</option>
+        <option value="incident">Incident (×1.8 time)</option>
+        <option value="line_suspension">Suspend line</option>
+      </select>
+      <select id="dis-target" title="Road or line"></select>
+      <button class="sim-btn" id="dis-add" title="Apply the disruption (changes the revision)">Apply</button>
+      <button class="sim-btn" id="dis-clear" title="Remove all disruptions">Clear</button>
     </div>
     <div class="scenario">
       <div><span class="k">Scenario</span><span class="v" id="sim-scenario">—</span></div>
       <div><span class="k">Seed</span><span class="v" id="sim-seed">—</span></div>
       <div><span class="k">Revision</span><span class="v mono" id="sim-revision">—</span></div>
     </div>
+    <div class="alerts" id="sim-alerts" hidden></div>
   </div>
 
   <main class="layout">

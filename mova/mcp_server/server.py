@@ -19,7 +19,7 @@ from pydantic import Field
 from mova.config import PROJECT_ROOT
 from mova.domain.city import get_city, map_payload
 from mova.domain.locations import resolve
-from mova.domain.routing import RoutingError, calculate_options, compare_options
+from mova.domain.routing import RoutingError, calculate_options, check_route as check_route_engine, compare_options
 from mova.domain.simulation import simulation_context
 from mova.domain.traffic import level_for, road_factors, traffic_conditions
 from mova.domain.world import World, WorldError
@@ -43,6 +43,7 @@ _WORLD: World | None = None
 # Recently computed route options: route_id -> (option, scenario). compare_route_options uses
 # these exact values so a comparison never silently mixes traffic states.
 _ROUTE_CACHE: "OrderedDict[str, tuple[dict, dict]]" = OrderedDict()
+_ROUTE_ARGS: dict[str, dict] = {}   # route_id -> constraints it was calculated with (for check_route)
 DASHBOARD_ONLY = {"audience": "dashboard"}  # tools with this meta are not offered to the LLM
 
 
@@ -137,11 +138,15 @@ def calculate_route_options(
         departure_time=departure_time, departure_day=departure_day, preference=preference,
     )
     if result.get("ok"):
+        constraints = {k: v for k, v in {"max_fare_credits": max_fare_credits, "max_walking_m": max_walking_m,
+                                          "max_transfers": max_transfers, "arrive_by": arrive_by,
+                                          "avoid_modes": avoid_modes}.items() if v is not None}
         for opt in result["options"]:
             _ROUTE_CACHE[opt["route_id"]] = (opt, result["scenario"])
             _ROUTE_CACHE.move_to_end(opt["route_id"])
+            _ROUTE_ARGS[opt["route_id"]] = constraints
         while len(_ROUTE_CACHE) > 200:
-            _ROUTE_CACHE.popitem(last=False)
+            _ROUTE_ARGS.pop(_ROUTE_CACHE.popitem(last=False)[0], None)
     if result.get("ok") is False and result["error"]["code"] == "unknown_location_id":
         # Help the model recover: suggest the ID if the text resolves unambiguously.
         for value in (origin_id, destination_id):
@@ -165,25 +170,50 @@ def compare_route_options(
     return _guard(lambda: compare_options(get_city(), route_ids, world=world().snapshot(), cache=_ROUTE_CACHE))
 
 
+@mcp.tool(
+    description=(
+        "Check whether a route calculated earlier (by its route_id) is still valid now: detects closed "
+        "roads, suspended lines, large delays and constraints that are no longer met at the current "
+        "simulation time. Returns status ok/delayed/changed/blocked with reasons, previous and current "
+        "values, and active disruptions. Use it when the user asks whether a planned route still works."
+    )
+)
+def check_route(
+    route_id: Annotated[str, Field(description="A route_id returned earlier by calculate_route_options.")],
+) -> dict[str, Any]:
+    cached = _ROUTE_CACHE.get(route_id)
+    if cached is None:
+        return {"ok": False, "error": {"code": "unknown_route_id",
+                                       "message": f"'{route_id}' was not calculated in this session; call calculate_route_options first."}}
+    opt, scen = cached
+    return _guard(lambda: check_route_engine(get_city(), route_id, opt, scen, _ROUTE_ARGS.get(route_id, {}),
+                                             world=world().snapshot()))
+
+
 # ---- Dashboard-only tool (meta audience=dashboard; the agent does not offer it to the LLM) ----
 
 @mcp.tool(
     description=(
-        "Control the simulation clock and scenario (dashboard controls): play, pause, set_speed, "
-        "advance, set_time, new_scenario. Returns the new simulation status."
+        "Control the simulation clock, scenario and disruptions (dashboard controls): play, pause, "
+        "set_speed, advance, set_time, new_scenario, add_disruption, clear_disruptions. Returns the new "
+        "simulation status."
     ),
     meta=DASHBOARD_ONLY,
 )
 def control_simulation(
-    action: Annotated[Literal["status", "play", "pause", "set_speed", "advance", "set_time", "new_scenario"], Field(description="Clock or scenario action.")],
+    action: Annotated[Literal["status", "play", "pause", "set_speed", "advance", "set_time", "new_scenario", "add_disruption", "clear_disruptions"], Field(description="Clock, scenario or disruption action.")],
     speed: Annotated[int | None, Field(description="Simulated seconds per real second (1, 60, 300, 900).")] = None,
     minutes: Annotated[int | None, Field(description="Minutes to advance.")] = None,
     day: Annotated[str | None, Field(description="Day name for set_time.")] = None,
     time: Annotated[str | None, Field(description="HH:MM for set_time.")] = None,
     mode: Annotated[str | None, Field(description="Scenario mode for new_scenario: random, demo or test.")] = None,
     seed: Annotated[int | None, Field(description="Optional explicit seed for new_scenario in random mode.")] = None,
+    kind: Annotated[str | None, Field(description="Disruption kind: road_closure, incident or line_suspension.")] = None,
+    target: Annotated[str | None, Field(description="Road name or line id for a disruption.")] = None,
+    factor: Annotated[float | None, Field(description="Incident travel-time factor (1.0-4.0).")] = None,
 ) -> dict[str, Any]:
     w = world()
+    city = get_city()
     actions = {
         "status": lambda: w.status(),
         "play": lambda: w.play(speed),
@@ -192,6 +222,10 @@ def control_simulation(
         "advance": lambda: w.advance(minutes if minutes is not None else 15),
         "set_time": lambda: w.set_time(day, time),
         "new_scenario": lambda: w.new_scenario(mode, seed),
+        "add_disruption": lambda: w.add_disruption(kind or "", target or "", factor,
+                                                   valid_roads={r.name for r in city.roads.values()},
+                                                   valid_lines=set(city.lines)),
+        "clear_disruptions": lambda: w.clear_disruptions(kind, target),
     }
     return _guard(lambda: {"ok": True, **actions[action]()})
 

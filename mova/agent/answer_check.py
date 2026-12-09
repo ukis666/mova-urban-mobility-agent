@@ -19,6 +19,10 @@ _UNITS = (r"min(?:ute)?s?|mins|dk|dakika|credits?|cr|kredi|krediye|km|kilomet(?:
 _VALUE_RE = re.compile(rf"{_NUM}\s*{_FILLER}\s*({_UNITS})", re.IGNORECASE)
 _TIME_RE = re.compile(r"\b([01]?\d|2[0-3])[:.]([0-5]\d)\b")
 _EVIDENCE_NUM_RE = re.compile(r"\d+(?:\.\d+)?")
+# On-time probabilities are never produced by the engine (brief section 13.6: no unsupported
+# on-time probabilities); such claims are always flagged.
+_PROBABILITY_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*%\s*(?:chance|probability|likely|likelihood|sure|certain|olasılık|ihtimal)|"
+                             r"(?:%|yüzde)\s*(\d+)\s*(?:olasılık|ihtimal)", re.I)
 
 
 def _to_float(text: str) -> float:
@@ -47,6 +51,8 @@ def unsupported_values(reply: str, evidence: Iterable[str]) -> list[str]:
         t = f"{int(h):02d}:{m}"
         if t not in times and t not in bad:
             bad.append(t)
+    for m in _PROBABILITY_RE.finditer(reply):
+        bad.append(f"probability claim '{m.group(0).strip()}'")
     for n, unit in _VALUE_RE.findall(reply):
         candidates = [_to_float(n)]
         if re.fullmatch(r"\d{1,3}[.,]\d{3}", n):  # "6.471 metre": thousands separator (Turkish style)
@@ -55,4 +61,27 @@ def unsupported_values(reply: str, evidence: Iterable[str]) -> list[str]:
             label = f"{n} {unit}"
             if label not in bad:
                 bad.append(label)
+    return bad
+
+
+# Claims checked against the structured observations (brief section 13.6: structured validation).
+_ONLY_OPTION_RE = re.compile(r"\b(only (viable|possible|available|feasible|valid) (option|route|choice)|"
+                             r"no other (route|option)s?( fits| meets| is| are| within)?|"
+                             r"the only (option|route|way))\b|tek (uygun |geçerli )?(seçenek|yol)", re.I)
+_UNKNOWN_PLACE_RE = re.compile(r"\b(no such (location|place)|(does not|doesn't|did not) exist|not (a )?(known|valid) "
+                               r"(location|place)|could(n't| not) find|unknown (location|place|destination))\b|"
+                               r"bulunamadı|böyle bir (yer|konum)|mevcut değil", re.I)
+
+
+def unsupported_claims(reply: str, routes: dict | None, resolve_statuses: list[str]) -> list[str]:
+    """Claims that contradict, or are not backed by, this turn's tool results."""
+    bad: list[str] = []
+    if routes and _ONLY_OPTION_RE.search(reply or ""):
+        n = (routes.get("summary") or {}).get("feasible_option_count")
+        if n is None:
+            n = len(routes.get("options", []))
+        if n and n > 1:
+            bad.append(f"'only option' claim, but {n} options meet the constraints")
+    if _UNKNOWN_PLACE_RE.search(reply or "") and not any(s in ("not_found", "ambiguous") for s in resolve_statuses):
+        bad.append("place declared unknown without a resolve_location check")
     return bad

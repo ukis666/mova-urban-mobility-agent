@@ -1,12 +1,12 @@
 # RESUME
 
-- **Current phase / subtask:** Phase 4 complete (PASS). **Stopped — waiting for user approval to
-  start Phase 5.** Approval policy: one phase per approval (brief §13.1).
-- **Last verified checkpoint:** Phase 4 — `pytest -q` 128 passed; real-model regression 11/11 in
-  Test Mode (`docs/test_results/phase4/`); dashboard checked in the browser.
-- **Latest commit:** `git log --oneline -3` — "feat: add transport economics and answer
-  grounding checks" on top of `b78bc8a` (Phase 3).
-- **Working tree:** clean after the Phase 4 commit (verify with `git status`).
+- **Current phase / subtask:** Phase 5 complete (PASS). **Stopped — waiting for user approval to
+  start Phase 6.** Approval policy: one phase per approval (brief §13.1).
+- **Last verified checkpoint:** Phase 5 — `pytest -q` 147 passed; real-model regression
+  13/13 (225.7 s) in Test Mode (`docs/test_results/phase5/`); dashboard checked in the browser.
+- **Latest commit:** `git log --oneline -3` — "feat: add disruptions, route re-validation and
+  conversation memory" on top of `b93a520` (Phase 4).
+- **Working tree:** clean after the Phase 5 commit (verify with `git status`).
 - **Model config:** `qwen3:4b-instruct`, think off, ctx 8192, temp 0.2 (D-012).
 - **Simulation:** `MOVA_SIM_MODE` = random (default) | demo | test; `MOVA_SIM_RESUME=1` (D-017).
 - **Blockers:** none.
@@ -25,12 +25,10 @@ Economics coefficients live only in `scripts/build_city.py`; re-run it after edi
 
 ## Exact next action
 
-After the user approves Phase 5 (brief §13.6–13.8): structured answer validation with a grounded
-fallback rendered from route data (extend `mova/agent/answer_check.py`); conversation task state
-that keeps origin, destination and constraints across turns; disruptions in the MCP server
-(road closure, suspended line) via the dashboard-only tool, with `evaluate_car_path` used to
-show that a previous route became invalid; demo script for the five academic categories;
-dashboard polish (restore routes after reload, synchronised selection).
+After the user approves Phase 6: clean-environment setup test from the README (fresh venv),
+final test report across all phases, ≤5-page report and ≤3-slide presentation, demo script
+(five academic categories, including the P5-S2 disruption demo from the dashboard), source ZIP
+check (no secrets, weights, caches, runtime state).
 
 ## Optional: attribution correction (only with explicit user approval)
 

@@ -1,12 +1,13 @@
 # Current Phase
 
-**Approved scope so far:** Phases 0–1, the LLM performance optimisation, Phases 2–3 and **Phase 4**.
+**Approved scope so far:** Phases 0–1, the LLM performance optimisation, Phases 2–4 and **Phase 5**.
 Approval policy (user, 2026-12-09): one phase per approval; stop after each phase and wait for
 explicit approval before the next.
 
 **Status:** Phase 0 PASS · Phase 1 PASS · LLM optimisation PASS (D-012, D-013) · Phase 2 PASS
-(D-014–D-016) · Phase 3 PASS (D-017, D-018) · Phase 4 PASS (D-019, D-020) — **stopped. Waiting
-for explicit user approval to start Phase 5** (agent behaviour and UI completion, brief §13.6–13.8).
+(D-014–D-016) · Phase 3 PASS (D-017, D-018) · Phase 4 PASS (D-019, D-020) · Phase 5 PASS (D-021,
+D-022) — **stopped. Waiting for explicit user approval to start Phase 6** (testing, documentation,
+packaging and demo, brief §6 Phase 6).
 
 ## Phase 1 acceptance criteria (user + brief) — all PASS (see PROJECT_STATE.md for evidence)
 
@@ -43,9 +44,14 @@ hours and period headways, delay risk/reliability, comparison categories and pre
 budget/deadline/walking/transfer constraints, feasibility reporting, consistency tests, argument
 completion and answer grounding check.
 
-## Next phase (pending approval): Phase 5 — Agent behaviour and UI completion
+## Completed: Phase 5 — Agent behaviour and UI completion (evidence in PROJECT_STATE.md)
 
-Per brief §13.6–13.8: structured answer validation and grounded fallback, constraint memory across
-turns, preferences vs strict constraints, disruptions (road closure, unavailable service) that
-invalidate a previous route and trigger replanning, demonstration of all five academic
-categories, dashboard polish (route persistence across reload, map/chat/table synchronisation).
+Disruptions (road closure, incident, line suspension) in the world state and dashboard;
+`check_route` MCP tool and bounded observation-driven replanning; conversation task state and
+constraint memory; suggested route call and deterministic grounded fallback; probability-claim
+check; session restore after reload.
+
+## Next phase (pending approval): Phase 6 — Testing, documentation, packaging, demo
+
+Clean-environment setup test, final test report, ≤5-page report, ≤3-slide presentation, demo
+script, genuine screenshots, source ZIP without secrets, weights or caches.

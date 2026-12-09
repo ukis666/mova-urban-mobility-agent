@@ -101,6 +101,12 @@ tool returns `ok: false`.
   operating cost, parking) and access times, transit fares with explicit transfer discounts,
   time-dependent headways and service hours, and delay risk / reliability. Every option carries
   per-leg and total `cost_breakdown`s that sum exactly to `fare_credits` (total trip cost).
+- Disruptions and re-validation (D-021): closures, incidents and line suspensions are world
+  state; `check_route` re-validates an earlier route and returns `replan_with`; the agent
+  enforces one bounded replanning step when a route is not valid.
+- Conversation task state (D-022): the web layer keeps the current trip, constraints and route
+  ids per session, passes them as a system note, restores the page after reload, and the agent
+  falls back to a deterministic verified summary when an answer cannot be grounded.
 - Agent guards (D-013, D-020): unstated arguments are removed, explicitly stated hard
   constraints are added, and the final answer's critical numbers are checked against the turn's
   evidence with one bounded correction attempt.

@@ -38,13 +38,53 @@ class ResetRequest(BaseModel):
 
 
 class SimControlRequest(BaseModel):
-    action: str = Field(pattern="^(status|play|pause|set_speed|advance|set_time|new_scenario)$")
+    action: str = Field(pattern="^(status|play|pause|set_speed|advance|set_time|new_scenario|add_disruption|clear_disruptions)$")
     speed: int | None = None
     minutes: int | None = None
     day: str | None = None
     time: str | None = Field(default=None, pattern=r"^\d{1,2}:\d{2}$")
     mode: str | None = None
     seed: int | None = None
+    kind: str | None = None
+    target: str | None = Field(default=None, max_length=80)
+    factor: float | None = None
+
+
+def task_state_from(routes: dict | None, previous: dict | None) -> dict | None:
+    """Conversation task state: the current trip, its stated constraints and the latest route ids."""
+    if not routes:
+        return previous
+    constraints: dict = {}
+    for opt in routes.get("options", []):
+        for k, c in (opt.get("constraints") or {}).items():
+            constraints[k] = c.get("limit")
+    s = routes.get("summary", {})
+    return {
+        "origin": routes["origin"], "destination": routes["destination"], "constraints": constraints,
+        "route_ids": [o["route_id"] for o in routes.get("options", [])],
+        "recommended_route_id": s.get("best_match_route_id") or s.get("fastest_valid_route_id") or s.get("fastest_route_id"),
+        "departure": routes.get("simulation_time"), "revision": (routes.get("scenario") or {}).get("revision"),
+    }
+
+
+def revision_note(status: dict) -> str:
+    return (f"[MOVA system note] The simulation state has changed since the earlier messages: it is now "
+            f"{status['day']} {status['time']} ({status['period']}), scenario {status['scenario_id']}"
+            + (f", active disruptions: {'; '.join(d['description'] for d in status['disruptions'])}" if status.get("disruptions") else "")
+            + ". Route and traffic numbers given earlier in this conversation are outdated; call the tools "
+            "again for any route or traffic question.")
+
+
+def task_state_note(ts: dict | None) -> str | None:
+    if not ts:
+        return None
+    cons = ", ".join(f"{k}={v}" for k, v in ts["constraints"].items()) or "none stated"
+    return (f"[MOVA task state] Current trip: {ts['origin']['name']} ({ts['origin']['location_id']}) -> "
+            f"{ts['destination']['name']} ({ts['destination']['location_id']}). Constraints: {cons}. "
+            f"Routes calculated for departure {ts['departure']} (revision {ts['revision']}); route_ids: "
+            f"{', '.join(ts['route_ids'])}; recommended {ts['recommended_route_id']}. If the new message names "
+            "a different place (e.g. 'and to X?' / 'peki X'e?'), resolve X and use it as the new destination, "
+            "keeping this origin and these constraints unless the user changes them.")
 
 
 @asynccontextmanager
@@ -60,6 +100,8 @@ async def lifespan(app: FastAPI):
     app.state.lock = asyncio.Lock()
     app.state.sessions: dict[str, list[dict]] = {}
     app.state.session_revisions: dict[str, str] = {}  # world revision at each session's last turn
+    app.state.session_tasks: dict[str, dict] = {}     # conversation task state (trip, constraints, routes)
+    app.state.session_routes: dict[str, dict] = {}    # last route result per session (restore on reload)
     health = await llm.health()
     app.state.warm_up_s = None
     warm_task = None
@@ -157,24 +199,35 @@ async def chat(req: ChatRequest):
         note = None
         last_rev = app.state.session_revisions.get(session_id)
         if history and last_rev and last_rev != status["revision"]:
-            note = (f"[MOVA system note] The simulation state has changed since the earlier messages: it is now "
-                    f"{status['day']} {status['time']} ({status['period']}), scenario {status['scenario_id']}. "
-                    "Route and traffic numbers given earlier in this conversation are outdated; call the tools "
-                    "again for any route or traffic question.")
+            note = revision_note(status)
         app.state.session_revisions[session_id] = status["revision"]
+        task_note = task_state_note(app.state.session_tasks.get(session_id)) if history else None
+        context = "\n".join(n for n in (task_note, note) if n) or None
         try:
-            result = await app.state.agent.run(req.message.strip(), history, context_note=note)
+            result = await app.state.agent.run(req.message.strip(), history, context_note=context,
+                                               task_state=app.state.session_tasks.get(session_id))
         finally:
             if held:
                 await _sim("play")
     # Only user text and final answers are kept as conversation memory (never reasoning).
     history += [{"role": "user", "content": req.message.strip()}, {"role": "assistant", "content": result.reply}]
     del history[:-MAX_HISTORY_MESSAGES]
-    return {"session_id": session_id, "clock_held": held, "revision_note": note is not None, **result.to_dict()}
+    app.state.session_tasks[session_id] = task_state_from(result.routes, app.state.session_tasks.get(session_id))
+    if result.routes:
+        app.state.session_routes[session_id] = result.routes
+    return {"task_state": app.state.session_tasks.get(session_id), "session_id": session_id, "clock_held": held, "revision_note": note is not None, **result.to_dict()}
 
 
 @app.post("/api/reset")
 async def reset(req: ResetRequest):
-    app.state.sessions.pop(req.session_id, None)
-    app.state.session_revisions.pop(req.session_id, None)
+    for store in (app.state.sessions, app.state.session_revisions, app.state.session_tasks, app.state.session_routes):
+        store.pop(req.session_id, None)
     return {"ok": True}
+
+
+@app.get("/api/session")
+async def session_state(session_id: str):
+    """Conversation restore after a page reload: messages, last routes and task state."""
+    return {"session_id": session_id, "messages": app.state.sessions.get(session_id, []),
+            "routes": app.state.session_routes.get(session_id),
+            "task_state": app.state.session_tasks.get(session_id)}

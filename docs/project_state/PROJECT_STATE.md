@@ -1,6 +1,6 @@
 # Project State
 
-_Last updated: 2026-12-09 — Phase 0 PASS, Phase 1 PASS, LLM optimisation PASS, Phase 2 PASS, Phase 3 PASS, Phase 4 PASS. Waiting for user approval before Phase 5._
+_Last updated: 2026-12-09 — Phase 0 PASS, Phase 1 PASS, LLM optimisation PASS, Phase 2 PASS, Phase 3 PASS, Phase 4 PASS, Phase 5 PASS. Waiting for user approval before Phase 6._
 
 ## Environment (verified 2026-12-09)
 
@@ -29,6 +29,9 @@ _Last updated: 2026-12-09 — Phase 0 PASS, Phase 1 PASS, LLM optimisation PASS,
 | Interactive SVG map (areas, river, road classes, transit, POIs, declutter, zoom/pan/reset, layer toggles, route geometry) | `mova/web/static/` | PASS (browser check) |
 | Argument-grounding guard (invented constraints and what-if times rejected) | `mova/agent/grounding.py` | PASS (unit + real model) |
 | Simulation world: scenario (seed, random/demo/test), clock, snapshots + revisions, persistence | `mova/domain/world.py` | PASS (Phase 3 tests) |
+| Disruptions (road closure, incident, line suspension) in world state + dashboard controls | `mova/domain/world.py`, `routing.py`, `web/static` | PASS (Phase 5 tests + browser) |
+| `check_route` MCP tool; bounded observation-driven replanning | `routing.check_route`, `server.py`, `agent.py` | PASS (unit, MCP, mocked + real model P5-S2) |
+| Conversation task state, constraint memory, suggested route call, grounded fallback, session restore | `web/app.py`, `agent/grounding.py`, `agent/fallback.py` | PASS (unit + real model P5-S1) |
 | Transport economics: car cost breakdown + access/parking time, fares with transfer discount, service hours and period headways, delay risk/reliability, comparison categories, preferences | `mova/domain/economics.py`, `routing.py` | PASS (Phase 4 tests + real model) |
 | Agent guards: unstated arguments dropped, stated constraints added, answer grounding check with one correction | `mova/agent/grounding.py`, `answer_check.py`, `agent.py` | PASS (unit + real model) |
 | Seeded time-dependent traffic profiles; time-dependent routing; what-if departures | `mova/domain/traffic_model.py`, `routing.py` | PASS (Phase 3 tests + real model) |
@@ -44,6 +47,13 @@ _Last updated: 2026-12-09 — Phase 0 PASS, Phase 1 PASS, LLM optimisation PASS,
 | Attribution policy | `.claude/settings.json`, `AGENTS.md` §7 | Applied (D-011) |
 
 ## Latest test evidence
+
+- `pytest -q`: 147 passed (adds 16 Phase 5 tests, 1 MCP and 1 mocked-agent replanning test).
+- Phase 5 real-model regression (Test Mode, 13 scenarios incl. multi-turn P5-S1/P5-S2):
+  13/13 PASS (`acceptance_20261209_180613_phase5_agent`, 225.7 s total, max 51.3 s); the earlier run `acceptance_20261209_175926_phase5_agent` (11/13) is kept as a genuine failure record (P1-S4 declared a place unknown without checking; P4-S1 said walking was the only option within budget), which led to the claim checks in D-022 (`docs/test_results/phase5/`).
+- Dashboard: fastest route home → university (Bus 1 + M1) → dashboard suspends B1 → "Does my route still work?" → `check_route` blocked → `replan_check` → `calculate_route_options` → new options explained (29 s); alert chip and revision suffix shown; after a page reload the chat, route table and map route are restored. Screenshot `docs/test_results/phase5/dashboard_phase5_line_suspension_replanning.jpg`.
+
+### Phase 4 evidence (historical)
 
 - `pytest -q`: **128 passed** (adds 23 economics/consistency tests and 15 agent-guard tests).
 - Phase 4 real-model regression (Test Mode): see `docs/test_results/phase4/` — final run

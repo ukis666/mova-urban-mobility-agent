@@ -12,9 +12,10 @@ import json
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from mova.agent.answer_check import unsupported_values
-from mova.agent.grounding import stated_constraints, ungrounded_constraints
-from mova.agent.prompts import ANSWER_CHECK_NUDGE, FINAL_ANSWER_NUDGE, SYSTEM_PROMPT
+from mova.agent.answer_check import unsupported_values, unsupported_claims
+from mova.agent.fallback import render_route_summary
+from mova.agent.grounding import conversation_constraints, ungrounded_constraints
+from mova.agent.prompts import ANSWER_CHECK_NUDGE, FINAL_ANSWER_NUDGE, PLACE_CHECK_NUDGE, REPLAN_NUDGE, SYSTEM_PROMPT
 from mova.agent.trace import TraceEvent, redact, summarize_result
 from mova.llm.ollama_client import LLMResponse, LLMUnavailableError, tool_specs_to_ollama
 from mova.mcp_client.client import ToolCallOutcome, ToolSpec
@@ -48,6 +49,7 @@ class AgentResult:
     prompt_tokens: int = 0
     llm_metrics: list[dict] = field(default_factory=list)  # per-call token counts and timings
     grounding_warnings: list[str] = field(default_factory=list)  # values still unverified after correction
+    fallback_used: bool = False                   # answer replaced by the verified route summary
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -56,7 +58,7 @@ class AgentResult:
             "discovered_tools": self.discovered_tools, "output_tokens": self.output_tokens,
             "llm_seconds": round(self.llm_seconds, 2), "reasoning_leaks_removed": self.reasoning_leaks_removed,
             "prompt_tokens": self.prompt_tokens, "llm_metrics": self.llm_metrics,
-            "grounding_warnings": self.grounding_warnings,
+            "grounding_warnings": self.grounding_warnings, "fallback_used": self.fallback_used,
         }
 
 
@@ -73,6 +75,23 @@ def _leg_text(leg: dict) -> str:
         return (f"car {km} to {leg.get('to_name')}{via_txt} ({leg.get('time_min')} min incl. "
                 f"{leg.get('parking_access_min')} min parking access)")
     return f"{mode} {km} to {leg.get('to_name')}{via_txt} ({leg.get('time_min')} min)"
+
+
+def suggest_route_call(trace: list, task_state: dict | None, user_texts: list[str]) -> dict | None:
+    """Arguments for a route calculation the answer needs but the model did not make: locations
+    resolved in this turn, completed from the conversation's current trip, plus stated constraints."""
+    resolved = [e.result["location"]["location_id"] for e in trace
+                if e.tool == "resolve_location" and isinstance(e.result, dict) and e.result.get("status") == "resolved"]
+    trip = task_state or {}
+    origin = (trip.get("origin") or {}).get("location_id")
+    dest = (trip.get("destination") or {}).get("location_id")
+    if len(resolved) >= 2:
+        origin, dest = resolved[0], resolved[-1]
+    elif resolved and origin and resolved[0] != origin:
+        dest = resolved[0]
+    if not (origin and dest) or origin == dest:
+        return None
+    return {"origin_id": origin, "destination_id": dest, **conversation_constraints(user_texts)}
 
 
 def compact_for_llm(tool: str, data: Any) -> Any:
@@ -138,9 +157,10 @@ class MovaAgent:
         self.system_prompt = system_prompt
 
     async def run(self, user_text: str, history: list[dict] | None = None,
-                  context_note: str | None = None) -> AgentResult:
+                  context_note: str | None = None, task_state: dict | None = None) -> AgentResult:
         """Run one bounded agent turn. `context_note` (optional) is a system note placed before the
-        user message, e.g. that the simulation state changed since earlier answers."""
+        user message, e.g. that the simulation state changed since earlier answers. `task_state`
+        (optional) is the conversation's current trip (origin, destination, constraints)."""
         result = AgentResult(reply="", status="completed")
         trace: list[TraceEvent] = []
 
@@ -164,6 +184,8 @@ class MovaAgent:
         seen: dict[str, int] = {}
         nudged = False
         corrected = False
+        pending_replan: dict | None = None   # check_route reported a non-ok route; no new plan yet
+        replan_nudged = False
         final: str | None = None
         try:
             step = 0
@@ -171,17 +193,44 @@ class MovaAgent:
                 step += 1
                 resp = await self._chat(result, messages, ollama_tools)
                 if not resp.tool_calls:
+                    if resp.content and pending_replan and not replan_nudged and step < self.max_steps:
+                        # Observation-driven replanning (brief §13.7): the answer may not stop at
+                        # "the route is blocked"; one bounded request to calculate the new plan.
+                        replan_nudged = True
+                        trace.append(TraceEvent(step, "validation", "replan_check", {}, "rejected", 0.0,
+                                                "answer ended before replanning: check_route reported the route is not valid",
+                                                None))
+                        messages.append({"role": "assistant", "content": resp.content})
+                        messages.append({"role": "user", "content": REPLAN_NUDGE.format(
+                            args=json.dumps(pending_replan, ensure_ascii=False))})
+                        continue
                     if resp.content:
-                        unsupported = unsupported_values(resp.content, evidence)
+                        unsupported = unsupported_values(resp.content, evidence) + unsupported_claims(
+                            resp.content, result.routes,
+                            [e.result.get("status") for e in trace if e.tool == "resolve_location" and isinstance(e.result, dict)])
                         if unsupported and not corrected and step < self.max_steps:
                             # One bounded correction attempt (brief §13.6); tools stay available.
                             corrected = True
                             trace.append(TraceEvent(step, "validation", "answer_check", {}, "rejected", 0.0,
-                                                    f"answer not sent: values without a tool result: {', '.join(unsupported[:6])}",
+                                                    f"answer not sent: unsupported values/claims: {', '.join(unsupported[:6])}",
                                                     {"unsupported_values": unsupported}))
                             messages.append({"role": "assistant", "content": resp.content})
-                            messages.append({"role": "user", "content": ANSWER_CHECK_NUDGE.format(values=", ".join(unsupported[:6]))})
+                            nudge = (PLACE_CHECK_NUDGE if all("resolve_location" in u for u in unsupported)
+                                     else ANSWER_CHECK_NUDGE.format(values=", ".join(unsupported[:6])))
+                            suggestion = suggest_route_call(trace, task_state, user_texts)
+                            if suggestion and not result.routes:
+                                nudge += f" Suggested call: calculate_route_options {json.dumps(suggestion)}."
+                            messages.append({"role": "user", "content": nudge})
                             continue
+                        if unsupported and result.routes:
+                            # Transparent grounded fallback built from the verified route data.
+                            result.grounding_warnings = unsupported
+                            result.fallback_used = True
+                            trace.append(TraceEvent(step, "validation", "answer_check", {}, "error", 0.0,
+                                                    f"answer replaced by a verified summary; unverified values: {', '.join(unsupported[:6])}",
+                                                    {"unsupported_values": unsupported}))
+                            final = render_route_summary(result.routes, user_text)
+                            break
                         if unsupported:
                             result.grounding_warnings = unsupported
                             trace.append(TraceEvent(step, "validation", "answer_check", {}, "error", 0.0,
@@ -205,6 +254,10 @@ class MovaAgent:
                     observation = await self._execute(step, call.name, call.arguments, tool_names, seen, trace, result,
                                                       user_texts)
                     evidence.append(json.dumps(observation, ensure_ascii=False))
+                    if call.name == "check_route" and isinstance(observation, dict) and observation.get("replan_with"):
+                        pending_replan = observation["replan_with"]
+                    elif call.name == "calculate_route_options" and isinstance(observation, dict) and observation.get("ok"):
+                        pending_replan = None
                     messages.append({"role": "tool", "tool_name": call.name,
                                      "content": json.dumps(compact_for_llm(call.name, observation), ensure_ascii=False,
                                                          separators=(",", ":"))})
@@ -259,9 +312,10 @@ class MovaAgent:
             dropped = ungrounded_constraints(args, user_texts)
             for item in dropped:
                 args.pop(item.split("=", 1)[0], None)
-            # Hard constraints stated in the latest user message but not passed are added, so a route
-            # that violates them is never presented as feasible (brief section 13.6).
-            for k, v in stated_constraints(user_texts[-1] if user_texts else "").items():
+            # Hard constraints the user stated (budget, walking, transfers persist across turns; a
+            # deadline only from the latest message) but not passed are added, so a route that
+            # violates them is never presented as feasible (brief section 13.6).
+            for k, v in conversation_constraints(user_texts or []).items():
                 if k not in args:
                     args[k] = v
                     added.append(f"{k}={v}")

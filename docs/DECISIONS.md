@@ -254,3 +254,46 @@ arguments and answers; the model still chooses every tool call):
   request (tools still available); leftovers are reported as `grounding_warnings`. Shown in the
   trace as `answer_check` (not an MCP call). Full structured answer validation remains Phase 5.
 
+## D-021 — Disruptions and route re-validation (2026-12-09)
+
+- Disruptions are part of the MCP server's world state (`Snapshot.disruptions`): `road_closure`
+  (cars and buses cannot use the road; walking can), `incident` (travel-time factor 1.0–4.0 on one
+  road) and `line_suspension` (a bus or metro line does not run). At most 8 at a time; they are set
+  from the dashboard through the dashboard-only `control_simulation` tool (`add_disruption`,
+  `clear_disruptions`) and cleared with a new scenario. The revision gets a deterministic suffix
+  (`/D<n>-<hash>`), so every result shows which disruption set it was computed under.
+- Buses do not divert around a closed road (the stop pattern is fixed); a closed road removes
+  that bus hop. Metro is unaffected by road closures and incidents.
+- New agent-visible MCP tool **`check_route(route_id)`** re-validates a route the session
+  calculated earlier on the current state: `blocked` (closed road on a car/bus leg, suspended
+  line, or option no longer available), `delayed` (more than 15 % slower, or a stated constraint
+  no longer met), `changed` (engine now uses another path) or `ok`, with previous vs current
+  values, active disruptions, current best routes and `replan_with` arguments for a new plan.
+- Observation-driven replanning (brief §13.7): if `check_route` reports a non-ok route and the
+  model answers without calculating a new plan, the agent sends one bounded request to call
+  `calculate_route_options` with `replan_with` (trace: `replan_check`). The model still chooses
+  the calls.
+
+## D-022 — Conversation task state and grounded fallback (2026-12-09)
+
+- The dashboard keeps a task state per session (origin, destination, stated constraints, route
+  ids, recommended route, departure, revision), built from the last route result. It is given
+  to the model as a `[MOVA task state]` system note on follow-up turns, so "And to the hospital?"
+  keeps the origin and constraints and `check_route` can be called with the right route id.
+- Constraint memory: budget, walking and transfer limits stated in earlier user messages stay in
+  force until changed or explicitly removed ("forget the budget", "bütçe önemli değil"); deadlines
+  apply only to the message that states them. Missing ones are added to route calls (D-020).
+- If the answer check finds unverified values and no route was computed, the correction request
+  includes a suggested `calculate_route_options` call (locations resolved in the turn, completed
+  from the task state, plus constraints). If values are still unverified after the one correction
+  and a route result exists, the answer is replaced by a deterministic summary rendered from the
+  verified route data (fastest / cheapest / most reliable / feasible, active disruptions), in the
+  user's language, marked as a verified engine result (`fallback_used`).
+- On-time probabilities are never produced by the engine; any percentage-probability claim in an
+  answer is flagged by the answer check. Two claims are checked against the structured results:
+  "the only option / no other route fits" when more than one option meets the constraints, and
+  "this place does not exist" without a `resolve_location` not_found/ambiguous result (the latter
+  gets a specific request to call `resolve_location`).
+- Session restore: `GET /api/session` returns the session's messages, last routes and task
+  state; the page restores the chat, route table and map after a reload.
+

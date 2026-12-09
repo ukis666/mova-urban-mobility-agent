@@ -10,7 +10,7 @@ from mova.mcp_client import McpToolClient
 
 EXPECTED_TOOLS = {
     "get_simulation_context", "resolve_location", "get_traffic_conditions",
-    "calculate_route_options", "compare_route_options",
+    "calculate_route_options", "compare_route_options", "check_route",
 }
 
 
@@ -83,3 +83,22 @@ async def test_dashboard_resources(mcp):
     assert all(len(ln["path"]) >= len(ln["stops"]) for ln in m["transit_lines"])
     ctx = await mcp.read_resource_json("mova://simulation/context")
     assert ctx["time"] == "08:15"
+
+
+@with_mcp
+async def test_disruption_invalidates_route_over_mcp(mcp):
+    """Phase 5: a route found earlier is re-checked after a disruption and reported as blocked."""
+    routes = await mcp.call_tool("calculate_route_options", {"origin_id": "loc_home", "destination_id": "loc_university"})
+    assert routes.ok
+    rid = "rt:loc_home:loc_university:bus_metro"
+    ok = await mcp.call_tool("check_route", {"route_id": rid})
+    assert ok.ok and ok.data["status"] == "ok"
+    dis = await mcp.call_tool("control_simulation", {"action": "add_disruption", "kind": "line_suspension", "target": "M1"})
+    assert dis.ok and dis.data["disruptions"][0]["target"] == "M1"
+    try:
+        chk = await mcp.call_tool("check_route", {"route_id": rid})
+        assert chk.ok and chk.data["status"] == "blocked" and chk.data["previous"]["revision"] != dis.data["revision"]
+        bad = await mcp.call_tool("check_route", {"route_id": "rt:nowhere"})
+        assert not bad.ok and bad.data["error"]["code"] == "unknown_route_id"
+    finally:
+        await mcp.call_tool("control_simulation", {"action": "clear_disruptions"})

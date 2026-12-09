@@ -83,6 +83,10 @@ function applySimStatus(st) {
   $("#sim-speed").value = String(st.speed);
   if (document.activeElement !== $("#sim-mode")) $("#sim-mode").value = st.mode;
   if (st.revision !== state.trafficRevision) refreshTraffic();
+  const alerts = st.disruptions || [];
+  $("#sim-alerts").hidden = !alerts.length;
+  $("#sim-alerts").innerHTML = alerts.map((d) => `<span class="alert">⚠ ${esc(d.description)}</span>`).join("");
+  paintDisruptions();
   updateStale();
   scheduleSimPoll();
 }
@@ -126,6 +130,23 @@ async function simAction(body) {
   }
 }
 
+function paintDisruptions() {
+  const ds = state.sim?.disruptions || [];
+  const closed = new Set(ds.filter((d) => d.kind === "road_closure").map((d) => d.target));
+  const suspended = new Set(ds.filter((d) => d.kind === "line_suspension").map((d) => d.target));
+  document.querySelectorAll("#map line.road").forEach((ln) => ln.classList.toggle("closed", closed.has(ln.dataset.name)));
+  document.querySelectorAll("#map [data-line]").forEach((pl) => pl.classList.toggle("suspended", suspended.has(pl.dataset.line)));
+}
+
+function fillDisruptionTargets() {
+  if (!state.city) return;
+  const kind = $("#dis-kind").value;
+  const items = kind === "line_suspension"
+    ? state.city.transit_lines.map((l) => [l.id, `${l.id} · ${l.name}`])
+    : [...new Set(state.city.roads.map((r) => r.name))].sort().map((n) => [n, n]);
+  $("#dis-target").innerHTML = items.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join("");
+}
+
 function updateStale() {
   const r = state.routes, el = $("#routes-stale");
   if (!el) return;
@@ -147,6 +168,9 @@ function enableSimControls() {
   document.querySelectorAll("[data-advance]").forEach((b) => b.addEventListener("click", () => simAction({ action: "advance", minutes: Number(b.dataset.advance) })));
   $("#sim-set").addEventListener("click", () => simAction({ action: "set_time", day: $("#sim-day-select").value, time: $("#sim-time-input").value }));
   $("#sim-new").addEventListener("click", () => simAction({ action: "new_scenario", mode: $("#sim-mode").value }));
+  $("#dis-kind").addEventListener("change", fillDisruptionTargets);
+  $("#dis-add").addEventListener("click", () => simAction({ action: "add_disruption", kind: $("#dis-kind").value, target: $("#dis-target").value, factor: $("#dis-kind").value === "incident" ? 1.8 : undefined }));
+  $("#dis-clear").addEventListener("click", () => simAction({ action: "clear_disruptions" }));
 }
 
 // ---------------------------------------------------------------- map
@@ -250,7 +274,10 @@ async function loadCity() {
   state.nodes = Object.fromEntries(city.nodes.map((n) => [n.id, n]));
   drawMap();
   paintTraffic();
+  paintDisruptions();
+  fillDisruptionTargets();
   fitView();
+  if (state.routes) drawRoutes();
   new ResizeObserver(() => { if (state.baseView) fitView(); }).observe($("#map"));
 }
 
@@ -291,7 +318,7 @@ function drawMap() {
   for (const r of roads) {
     const a = N[r.from], b = N[r.to], w = ROAD_PX[r.class] || 3;
     const f = state.traffic?.[r.id];
-    const ln = svgEl("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: "road", "data-id": r.id, stroke: f ? trafficColor(f) : "#ffffff", "stroke-width": w, "vector-effect": "non-scaling-stroke" }, gRoads);
+    const ln = svgEl("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: "road", "data-id": r.id, "data-name": r.name, stroke: f ? trafficColor(f) : "#ffffff", "stroke-width": w, "vector-effect": "non-scaling-stroke" }, gRoads);
     svgEl("title", {}, ln).textContent = `${r.name}${r.bridge ? " (bridge)" : ""} — ${r.class}, traffic ×${f ?? "?"}, ${r.length_m} m`;
   }
   // transit lines
@@ -300,11 +327,11 @@ function drawMap() {
   for (const ln of c.transit_lines) {
     const col = LINE_COLORS[ln.id] || "#888";
     if (ln.mode === "bus") {
-      const pl = svgEl("polyline", { points: pts(ln.path), class: "bus-line", stroke: col, "vector-effect": "non-scaling-stroke" }, gBus);
+      const pl = svgEl("polyline", { points: pts(ln.path), class: "bus-line", "data-line": ln.id, stroke: col, "vector-effect": "non-scaling-stroke" }, gBus);
       svgEl("title", {}, pl).textContent = ln.name;
     } else {
       svgEl("polyline", { points: pts(ln.path), class: "metro-case", "vector-effect": "non-scaling-stroke" }, gMetro);
-      const pl = svgEl("polyline", { points: pts(ln.path), class: "metro-line", stroke: col, "vector-effect": "non-scaling-stroke" }, gMetro);
+      const pl = svgEl("polyline", { points: pts(ln.path), class: "metro-line", "data-line": ln.id, stroke: col, "vector-effect": "non-scaling-stroke" }, gMetro);
       svgEl("title", {}, pl).textContent = `${ln.name} (underground, not affected by road traffic)`;
     }
   }
@@ -580,6 +607,23 @@ async function send(text) {
   }
 }
 
+// Restore the conversation after a page reload: the server keeps messages, last routes and task state.
+async function restoreSession() {
+  if (!state.sessionId) return;
+  try {
+    const s = await api(`/api/session?session_id=${encodeURIComponent(state.sessionId)}`);
+    if (!s.messages?.length) return;
+    $("#messages").innerHTML = '<div class="msg assistant intro">Conversation restored after reload.</div>';
+    for (const m of s.messages) addMessage(`${m.role === "user" ? "user" : "assistant"} restored`, m.role === "user" ? esc(m.content) : renderText(m.content));
+    if (s.routes) {
+      state.routes = s.routes;
+      state.selectedRouteId = s.routes.summary.best_match_route_id || s.routes.summary.fastest_route_id;
+      renderRoutes();
+      if (state.nodes) drawRoutes();
+    }
+  } catch (e) { /* nothing to restore */ }
+}
+
 function init() {
   $("#composer").addEventListener("submit", (e) => { e.preventDefault(); send($("#input").value); });
   $("#input").addEventListener("keydown", (e) => {
@@ -597,6 +641,7 @@ function init() {
   enableMapNavigation();
   enableSimControls();
   loadHeader();
+  restoreSession();
   loadCity().catch((e) => addMessage("error", esc(`Could not load the city map: ${e.message}`)));
 }
 

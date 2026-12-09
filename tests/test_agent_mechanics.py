@@ -233,3 +233,35 @@ async def test_missing_stated_constraint_is_added(mcp):
     assert "added stated constraints max_fare_credits=4.0" in call["summary"]
     car = next(o for o in r.routes["options"] if o["modes"] == ["car"])
     assert car["satisfies_all_constraints"] is False
+
+
+@with_mcp
+async def test_blocked_route_triggers_one_replan_request(mcp):
+    """Phase 5 (mocked model): check_route reports blocked -> answer without a new plan is sent back
+    once with the replan arguments; the model then recalculates and the new plan is exposed."""
+    rid = "rt:loc_home:loc_university:bus_metro"
+    first = await MovaAgent(ScriptedLLM([
+        LLMResponse(content="", tool_calls=[LLMToolCall("calculate_route_options",
+                                                        {"origin_id": "loc_home", "destination_id": "loc_university"})]),
+        LLMResponse(content="Take Bus 1 and the metro."),
+    ]), mcp).run("fastest route home to the university")
+    assert first.routes
+    await mcp.call_tool("control_simulation", {"action": "add_disruption", "kind": "line_suspension", "target": "B1"})
+    try:
+        llm = ScriptedLLM([
+            LLMResponse(content="", tool_calls=[LLMToolCall("check_route", {"route_id": rid})]),
+            LLMResponse(content="Your route is blocked. I will now compute new options."),
+            LLMResponse(content="", tool_calls=[LLMToolCall("calculate_route_options",
+                                                            {"origin_id": "loc_home", "destination_id": "loc_university"})]),
+            LLMResponse(content="Line B1 is suspended; take the metro instead."),
+        ])
+        r = await MovaAgent(llm, mcp).run("Does my route still work?")
+        kinds = [(e["tool"], e["status"]) for e in r.trace[1:]]
+        assert ("replan_check", "rejected") in kinds
+        assert [t for t, _ in kinds if t != "replan_check"] == ["check_route", "calculate_route_options"]
+        assert "replan_with" in r.trace[1]["result"] and r.trace[1]["result"]["status"] == "blocked"
+        assert "loc_university" in llm.seen_messages[2][-1]["content"]     # nudge carries the arguments
+        assert r.reply.startswith("Line B1 is suspended")
+        assert all(l.get("line") != "B1" for o in r.routes["options"] for l in o["legs"])
+    finally:
+        await mcp.call_tool("control_simulation", {"action": "clear_disruptions"})

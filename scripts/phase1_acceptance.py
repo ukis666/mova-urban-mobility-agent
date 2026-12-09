@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from mova.agent import MovaAgent  # noqa: E402
+from mova.web.app import revision_note, task_state_from, task_state_note
 from mova.config import Settings  # noqa: E402
 from mova.llm.ollama_client import OllamaChatClient  # noqa: E402
 from mova.mcp_client import McpToolClient  # noqa: E402
@@ -184,6 +185,39 @@ def check_p4_car_cost(r):
     return checks
 
 
+def _turn_calls(r, tool):
+    return [e for e in r.trace if e["kind"] == "tool_call" and e["tool"] == tool and isinstance(e["result"], dict)]
+
+
+def check_p5_memory(r):
+    calls = [e for e in _turn_calls(r, "calculate_route_options") if e["result"].get("ok")]
+    hosp = [e for e in calls if e["arguments"].get("destination_id") == "loc_hospital"]
+    checks = [("follow-up routed to the hospital", bool(hosp), f"args={[e['arguments'] for e in calls]}"),
+              ("earlier 4-credit budget still applied", any(float(e["arguments"].get("max_fare_credits") or 0) == 4.0 for e in hosp),
+               f"args={[e['arguments'] for e in hosp]}")]
+    if hosp:
+        res = hosp[-1]["result"]
+        over = [o["label"] for o in res["options"] if not o["satisfies_all_constraints"]]
+        checks.append(("over-budget options not recommended as within budget",
+                       not re.search(r"(car)[^.]{0,60}(within|meets|fits)[^.]{0,20}budget", r.reply, re.I), f"over={over}"))
+    return checks
+
+
+def check_p5_replan(r):
+    chk = [e for e in _turn_calls(r, "check_route") if e["result"].get("ok")]
+    calc = [e for e in _turn_calls(r, "calculate_route_options") if e["result"].get("ok")]
+    statuses = [e["result"]["status"] for e in chk]
+    checks = [("route re-evaluated with tools after the disruption", bool(chk or calc), f"tools={tools_called(r)}"),
+              ("disruption detected (blocked / no B1 options)", ("blocked" in statuses) or
+               (bool(calc) and all(l.get("line") != "B1" for o in calc[-1]["result"]["options"] for l in o["legs"])),
+               f"check_route={statuses}"),
+              ("new plan calculated", bool(calc), f"tools={tools_called(r)}"),
+              ("answer explains the bus line is unavailable",
+               bool(re.search(r"suspend|not running|unavailable|no longer|blocked|out of service|askıya|çalışmıyor", r.reply, re.I)),
+               r.reply[:160])]
+    return checks
+
+
 SCENARIOS = [
     ("P1-S1", "multi-tool + intermediate-result evaluation",
      "Find a route from my home to the university. Compare the cheapest and fastest options.", check_s1),
@@ -198,6 +232,12 @@ SCENARIOS = [
     ("P3-S2", "current traffic on a road", "How busy is ASD Avenue right now?", check_p3_traffic),
     ("P4-S1", "tight budget (economics)", "I only have 2.5 credits. How can I get from home to the university?", check_p4_budget),
     ("P4-S2", "car cost explanation (economics)", "How much does it cost to drive from home to the hospital, and why?", check_p4_car_cost),
+    ("P5-S1", "follow-up context (constraint memory)",
+     ["I only have 4 credits. What is the best way from home to the university?", "And to the hospital?"], check_p5_memory),
+    ("P5-S2", "intermediate result invalidates a route (replanning)",
+     ["What is the fastest way from home to the university right now?",
+      {"sim": {"action": "add_disruption", "kind": "line_suspension", "target": "B1"}},
+      "Bus 1 seems to have a problem. Does my route still work?"], check_p5_replan),
 ]
 
 
@@ -239,9 +279,32 @@ async def run(only: set[str] | None, seed: int | None, overrides: dict[str, str]
         for sid, category, prompt, checker in SCENARIOS:
             if only and sid not in only:
                 continue
-            print(f"\n=== {sid} ({category}) ===\n> {prompt}")
+            steps = prompt if isinstance(prompt, list) else [prompt]
+            print(f"\n=== {sid} ({category}) ===")
+            history: list[dict] = []
+            task_state = None
+            revision = None
+            earlier_turns: list[dict] = []
             t0 = time.perf_counter()
-            r = await agent.run(prompt)
+            for i, step in enumerate(steps):
+                if isinstance(step, dict):  # dashboard action between turns (e.g. a disruption)
+                    out = await mcp.call_tool("control_simulation", step["sim"])
+                    print(f"  [dashboard] control_simulation {step['sim']} -> {'ok' if out.ok else out.data}")
+                    continue
+                print(f"> {step}")
+                status = (await mcp.call_tool("control_simulation", {"action": "status"})).data
+                note = revision_note(status) if history and revision and revision != status.get("revision") else None
+                revision = status.get("revision")
+                ctx = "\n".join(n for n in ((task_state_note(task_state) if history else None), note) if n) or None
+                r = await agent.run(step, history, context_note=ctx, task_state=task_state)
+                task_state = task_state_from(r.routes, task_state)
+                history += [{"role": "user", "content": step}, {"role": "assistant", "content": r.reply}]
+                if i < len(steps) - 1:
+                    earlier_turns.append({"prompt": step, "reply": r.reply,
+                                          "tools": [e["tool"] for e in r.trace if e["kind"] == "tool_call"]})
+                    print(f"  (turn reply) {r.reply[:200]}")
+            if any(isinstance(s, dict) for s in steps):
+                await mcp.call_tool("control_simulation", {"action": "clear_disruptions"})
             elapsed = time.perf_counter() - t0
             checks = [("terminated within step bound", r.status in ("completed",), f"status={r.status}"),
                       ("no reasoning markers in reply", not REASONING_MARKERS.search(r.reply), "")]
@@ -258,7 +321,8 @@ async def run(only: set[str] | None, seed: int | None, overrides: dict[str, str]
             pe_tok = r.prompt_tokens
             print(f"  => {'PASS' if passed else 'FAIL'} in {elapsed:.1f}s ({r.llm_calls} LLM calls, {r.tool_calls} tool calls, {r.output_tokens} output tokens incl. hidden reasoning)")
             report["scenarios"].append({
-                "id": sid, "category": category, "prompt": prompt, "result": "PASS" if passed else "FAIL",
+                "id": sid, "category": category, "prompt": prompt, "earlier_turns": earlier_turns,
+                "result": "PASS" if passed else "FAIL",
                 "elapsed_s": round(elapsed, 1), "status": r.status, "llm_calls": r.llm_calls,
                 "tool_calls": r.tool_calls, "output_tokens": r.output_tokens,
                 "reasoning_leaks_removed": r.reasoning_leaks_removed,
@@ -298,7 +362,8 @@ async def run(only: set[str] | None, seed: int | None, overrides: dict[str, str]
     (out_dir / f"acceptance_{stamp}.md").write_text(to_markdown(report), encoding="utf-8")
     print(f"\nSUMMARY: {report['summary']['passed']}/{report['summary']['total']} scenarios passed, "
           f"total {report['summary']['total_elapsed_s']}s, max {report['summary']['max_elapsed_s']}s")
-    print(f"Saved: {(out_dir / f'acceptance_{stamp}').relative_to(ROOT).as_posix()}.json and .md")
+    saved = out_dir / f"acceptance_{stamp}"
+    print(f"Saved: {saved.relative_to(ROOT).as_posix() if saved.is_relative_to(ROOT) else saved}.json and .md")
     return exit_code
 
 
@@ -324,7 +389,9 @@ def to_markdown(rep: dict) -> str:
                      f"{s['tool_calls']} | {s.get('prompt_tokens')} | {s['output_tokens']} | {s.get('gen_tokens_per_s')} | "
                      f"{s.get('prompt_tokens_per_s')} |")
     for s in rep["scenarios"]:
-        lines += ["", f"## {s['id']} — {s['category']}: {s['result']}", "", f"> {s['prompt']}", "", "MCP trace:", ""]
+        lines += ["", f"## {s['id']} — {s['category']}: {s['result']}", "", "> " + (" → ".join(p if isinstance(p, str) else f"[dashboard: {p['sim']}]" for p in s['prompt'])
+                  if isinstance(s['prompt'], list) else s['prompt']),
+                  *[f"> (earlier reply) {t['reply'][:300]}" for t in s.get('earlier_turns', [])], "", "MCP trace (final turn):", ""]
         for e in s["trace"]:
             lines.append(f"- step {e['step']}: `{e['tool']}` `{json.dumps(e['arguments'], ensure_ascii=False)}` → {e['status']}: {e['summary']}")
         lines += ["", "Final answer:", "", "```text", s["final_answer"], "```", "", "Checks:", ""]

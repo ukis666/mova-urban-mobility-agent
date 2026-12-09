@@ -88,8 +88,22 @@ car time) and **P3-S2** (current ASD Avenue traffic level).
 Real-model regression adds **P4-S1** (2.5-credit budget → within-budget recommendation) and
 **P4-S2** (car cost explanation quoting the total and its components).
 
-## 6. Phase 5–6 tests (planned; brief §10 and addendum §13.6)
+## 6. Phase 5 tests (agent behaviour) — `tests/test_phase5.py`, `test_mcp_protocol.py`, `test_agent_mechanics.py`
 
-Follow-up context and constraint memory across turns, structured answer validation,
-disruption-driven replanning (road closure, unavailable service), agent termination,
-UI/map/chat consistency, clean-environment setup.
+| Area | Test |
+|---|---|
+| Disruptions | deterministic revision suffix and clearing; invalid kinds/targets/factors rejected; closure reroutes car and removes bus hops; suspension removes the line; metro and walking unaffected by road incidents |
+| Re-validation | `check_route` ok / blocked (closure, suspension) / delayed (incident, deadline no longer met); closed roads on a fixed car path |
+| MCP | `check_route` discovered; route blocked after `add_disruption` over the real protocol; unknown route id error |
+| Agent (mocked model) | blocked route → one `replan_check` request with arguments → recalculation, no B1 options |
+| Memory | budget persists, is overridden and cleared across turns (EN/TR); deadlines do not persist |
+| Answer quality | probability claims flagged; fallback summary contains only engine values, in the user's language; task-state note content |
+
+Real-model multi-turn scenarios: **P5-S1** follow-up "And to the hospital?" keeps the 4-credit
+budget; **P5-S2** fastest route → dashboard suspends Bus 1 → "Does my route still work?" →
+`check_route` blocked → new plan calculated and explained.
+
+## 7. Phase 6 tests (planned)
+
+Clean-environment setup from the README, ZIP extraction, final demo walkthrough of all five
+academic categories.

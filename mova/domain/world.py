@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import secrets
@@ -28,6 +29,8 @@ from mova.domain.traffic_model import (DAYS, MIN_PER_DAY, TrafficModel, day_type
 MODES = ("random", "demo", "test")
 SPEEDS = (1, 60, 300, 900)            # simulated seconds per real second (1x .. 15 min/s)
 MAX_ADVANCE_MIN = 7 * MIN_PER_DAY
+DISRUPTION_KINDS = ("road_closure", "incident", "line_suspension")
+MAX_DISRUPTIONS = 8
 
 
 class WorldError(ValueError):
@@ -49,6 +52,22 @@ class Snapshot:
     day: int              # 0 = Monday
     minute: int           # minute of day
     model: TrafficModel = field(repr=False, compare=False)
+    disruptions: tuple = ()   # tuple of (kind, target, factor) - part of the world state
+
+    @property
+    def closed_roads(self) -> frozenset[str]:
+        return frozenset(t for k, t, _ in self.disruptions if k == "road_closure")
+
+    @property
+    def suspended_lines(self) -> frozenset[str]:
+        return frozenset(t for k, t, _ in self.disruptions if k == "line_suspension")
+
+    def incident_factor(self, road_name: str) -> float:
+        f = 1.0
+        for k, t, factor in self.disruptions:
+            if k == "incident" and t == road_name:
+                f *= factor
+        return f
 
     @property
     def day_name(self) -> str:
@@ -60,22 +79,30 @@ class Snapshot:
 
     @property
     def revision(self) -> str:
-        return f"{self.scenario_id}/{self.day_name[:3]}-{self.time.replace(':', '')}"
+        rev = f"{self.scenario_id}/{self.day_name[:3]}-{self.time.replace(':', '')}"
+        if self.disruptions:  # same disruption set -> same suffix (deterministic)
+            digest = hashlib.sha1(repr(sorted(self.disruptions)).encode()).hexdigest()[:4]
+            rev += f"/D{len(self.disruptions)}-{digest}"
+        return rev
 
     def factor(self, road_name: str, road_class: str, minutes_after: float = 0.0) -> float:
         """Traffic factor for a road, `minutes_after` the snapshot time (time-dependent routing)."""
         total = self.minute + int(minutes_after)
-        return self.model.factor(road_name, road_class, (self.day + total // MIN_PER_DAY) % 7, total % MIN_PER_DAY)
+        f = self.model.factor(road_name, road_class, (self.day + total // MIN_PER_DAY) % 7, total % MIN_PER_DAY)
+        return round(f * self.incident_factor(road_name), 3) if self.disruptions else f
 
     def at(self, day: int | None = None, minute: int | None = None) -> "Snapshot":
         """Same scenario at another time (what-if calculations)."""
         return Snapshot(self.scenario_id, self.seed, self.mode, self.day if day is None else day,
-                        self.minute if minute is None else minute, self.model)
+                        self.minute if minute is None else minute, self.model, self.disruptions)
 
     def describe(self) -> dict:
-        return {"scenario_id": self.scenario_id, "seed": self.seed, "mode": self.mode,
-                "day": self.day_name, "day_type": day_type(self.day), "time": self.time,
-                "period": period_label(self.day, self.minute), "revision": self.revision}
+        out = {"scenario_id": self.scenario_id, "seed": self.seed, "mode": self.mode,
+               "day": self.day_name, "day_type": day_type(self.day), "time": self.time,
+               "period": period_label(self.day, self.minute), "revision": self.revision}
+        if self.disruptions:
+            out["disruptions"] = [describe_disruption(d) for d in self.disruptions]
+        return out
 
 
 @dataclass
@@ -87,6 +114,15 @@ class _State:
     anchor_wall: float          # wall-clock time of the anchor
     running: bool = False
     speed: int = 60
+    disruptions: list = field(default_factory=list)   # [kind, target, factor] lists
+
+
+def describe_disruption(d) -> dict:
+    kind, target, factor = d
+    text = {"road_closure": f"{target} closed to cars and buses",
+            "incident": f"incident on {target}: travel times x{factor:g}",
+            "line_suspension": f"line {target} suspended"}[kind]
+    return {"kind": kind, "target": target, "factor": factor, "description": text}
 
 
 def _scenario_id(mode: str, seed: int) -> str:
@@ -107,7 +143,7 @@ class World:
         if resume and state_file and state_file.exists():
             try:
                 raw = json.loads(state_file.read_text(encoding="utf-8"))
-                self.state = _State(**{k: raw[k] for k in _State.__dataclass_fields__})
+                self.state = _State(**{k: raw[k] for k in _State.__dataclass_fields__ if k in raw})
                 self.state.anchor_wall = self.clock()
                 return
             except (ValueError, KeyError, TypeError):
@@ -149,7 +185,7 @@ class World:
         wm = int(self._week_minute_now()) % (7 * MIN_PER_DAY)
         s = self.state
         return Snapshot(s.scenario_id, s.seed, s.mode, wm // MIN_PER_DAY, wm % MIN_PER_DAY,
-                        model_for(self.config, s.seed))
+                        model_for(self.config, s.seed), tuple(tuple(d) for d in s.disruptions))
 
     def status(self) -> dict:
         snap = self.snapshot()
@@ -202,12 +238,39 @@ class World:
         self.state.week_minute = cur_day * MIN_PER_DAY + cur_min
         return self._commit()
 
+    def add_disruption(self, kind: str, target: str, factor: float | None = None,
+                       valid_roads: set[str] | None = None, valid_lines: set[str] | None = None) -> dict:
+        """Add a disruption (dashboard control): close a road to vehicles, add an incident delay
+        factor to a road, or suspend a transit line. Changes the revision."""
+        if kind not in DISRUPTION_KINDS:
+            raise WorldError("invalid_disruption", f"Disruption kind must be one of {list(DISRUPTION_KINDS)}.")
+        valid = valid_lines if kind == "line_suspension" else valid_roads
+        if valid is not None and target not in valid:
+            raise WorldError("invalid_disruption", f"Unknown {'line' if kind == 'line_suspension' else 'road'} '{target}'.")
+        if kind == "incident":
+            factor = float(factor if factor is not None else 1.8)
+            if not 1.0 < factor <= 4.0:
+                raise WorldError("invalid_disruption", "Incident factor must be between 1.0 and 4.0.")
+        else:
+            factor = 1.0
+        entry = [kind, target, factor]
+        if entry not in self.state.disruptions:
+            if len(self.state.disruptions) >= MAX_DISRUPTIONS:
+                raise WorldError("invalid_disruption", f"At most {MAX_DISRUPTIONS} disruptions at a time.")
+            self.state.disruptions.append(entry)
+        return self._commit()
+
+    def clear_disruptions(self, kind: str | None = None, target: str | None = None) -> dict:
+        self.state.disruptions = [d for d in self.state.disruptions
+                                  if not ((kind is None or d[0] == kind) and (target is None or d[1] == target))]
+        return self._commit()
+
     def new_scenario(self, mode: str | None = None, seed: int | None = None) -> dict:
         """Start a new scenario. Random mode draws a new seed; demo/test reload their presets.
         The clock returns to the mode's start time and is paused."""
         mode = (mode or self.state.mode).strip().lower()
         speed = self.state.speed
-        self.state = self._fresh(mode, seed)
+        self.state = self._fresh(mode, seed)   # disruptions are cleared with a new scenario
         self.state.speed = speed
         return self._commit()
 

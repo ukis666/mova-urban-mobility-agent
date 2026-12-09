@@ -5,9 +5,9 @@ a user describes a journey in natural language; a local **Qwen3-4B** model (via 
 and calls tools on a student-developed **MCP server** through a real **MCP client**, evaluates
 route alternatives computed by deterministic engines, and explains its recommendation.
 
-> **Status:** Phase 4 complete — full fictional city, simulation clock and seeded
-> time-dependent traffic, and transport economics (car costs, fares, schedules, reliability) on
-> top of the Phase 1 MCP vertical slice. Phase 5 (agent behaviour) is next. See
+> **Status:** Phase 5 complete — full fictional city, simulation clock, seeded time-dependent
+> traffic, transport economics, disruptions with route re-validation and replanning, and
+> conversation memory. Phase 6 (final packaging, report and demo) is next. See
 > `docs/project_state/PROJECT_STATE.md`.
 
 ## Features
@@ -24,6 +24,9 @@ route alternatives computed by deterministic engines, and explains its recommend
   hours and peak/evening/weekend frequencies; delay risk and reliability; categories fastest,
   cheapest, cheapest motorised, most reliable, fewest transfers, least walking, best match for a
   stated preference. Every option has a cost breakdown that sums exactly to its total.
+- Disruptions from the dashboard (close a road, add an incident, suspend a line); the agent can
+  re-check a planned route with the `check_route` MCP tool and replans when it is blocked or
+  delayed. Follow-up questions keep the trip and stated limits ("And to the hospital?").
 - Single dashboard: interactive SVG city map with traffic colours and the selected route (left);
   chat with the local Qwen3-4B assistant (right); route comparison table; separate **MCP execution
   trace** (tool, arguments, status, duration, structured result).
