@@ -61,7 +61,8 @@ def get_simulation_context() -> dict[str, Any]:
         "Resolve a place name in the simulated city (English or Turkish, e.g. 'home', 'university', "
         "'hastane') to a stable location_id. Returns status 'resolved' with location_id, "
         "'ambiguous' with candidates (ask the user to choose), or 'not_found' (the place does not "
-        "exist; never invent it). Call once per place before calculate_route_options."
+        "exist; never invent it). Call it for every place the user names, even unfamiliar ones, "
+        "before calculate_route_options."
     )
 )
 def resolve_location(
@@ -88,17 +89,18 @@ def get_traffic_conditions(
         "private car, bus and metro. Returns options with route_id, total time (min), arrival time, "
         "fare (simulated credits), walking distance (m), transfers, traffic exposure, reliability, legs "
         "and constraint checks, plus a summary naming the fastest and cheapest route_ids. Optional "
-        "constraints: max_fare_credits, max_walking_m, max_transfers, arrive_by (HH:MM), avoid_modes."
+        "constraints (set them only when the user stated them): max_fare_credits, max_walking_m, "
+        "max_transfers, arrive_by (HH:MM), avoid_modes."
     )
 )
 def calculate_route_options(
     origin_id: Annotated[str, Field(description="Origin location_id, e.g. 'loc_home'.")],
     destination_id: Annotated[str, Field(description="Destination location_id, e.g. 'loc_university'.")],
-    max_fare_credits: Annotated[float | None, Field(description="Budget limit in simulated credits.")] = None,
-    max_walking_m: Annotated[float | None, Field(description="Maximum total walking distance in metres.")] = None,
-    max_transfers: Annotated[int | None, Field(description="Maximum number of transit transfers.")] = None,
-    arrive_by: Annotated[str | None, Field(description="Arrival deadline, 24-hour HH:MM.")] = None,
-    avoid_modes: Annotated[list[str] | None, Field(description="Modes to exclude: 'car', 'bus', 'metro'.")] = None,
+    max_fare_credits: Annotated[float | None, Field(description="Budget limit in simulated credits. Omit unless the user stated a budget.")] = None,
+    max_walking_m: Annotated[float | None, Field(description="Maximum total walking distance in metres. Omit unless the user stated a limit.")] = None,
+    max_transfers: Annotated[int | None, Field(description="Maximum number of transit transfers. Omit unless the user stated a limit.")] = None,
+    arrive_by: Annotated[str | None, Field(description="Arrival deadline, 24-hour HH:MM. Omit unless the user stated a deadline.")] = None,
+    avoid_modes: Annotated[list[str] | None, Field(description="Modes to exclude: 'car', 'bus', 'metro'. Omit unless the user asked to avoid a mode.")] = None,
 ) -> dict[str, Any]:
     result = _guard(
         calculate_options, get_city(), origin_id, destination_id,

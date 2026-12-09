@@ -1,14 +1,15 @@
 # RESUME
 
-- **Current phase / subtask:** Phase 1 complete (PASS). **Stopped — waiting for user approval to
-  start Phase 2.**
-- **Last verified checkpoint:** Phase 1 acceptance 7/7 PASS with real qwen3:4b
-  (`docs/test_results/phase1/acceptance_20261209_144214.md`); `pytest -q` 37 passed.
-- **Latest commit:** `git log --oneline -3` — Phase 1 commit "feat: add local LLM and MCP vertical
-  slice" on top of Phase 0 `74eef1c`.
-- **Working tree:** clean after the Phase 1 commit (verify with `git status`).
-- **Last test results:** see PROJECT_STATE.md "Latest test evidence".
-- **Blockers:** none. Optional user decision U-1 (instruct model variant) in BLOCKERS.md.
+- **Current phase / subtask:** LLM performance optimisation DONE (PASS) → **Phase 2 in progress**
+  (approved by the user on 2026-12-09; stop after Phase 2 and wait for approval of Phase 3).
+- **Last verified checkpoint:** optimisation — `qwen3:4b-instruct`, Ollama Vulkan, ctx 8192,
+  temp 0.2; acceptance 7/7 PASS in 45 s
+  (`docs/test_results/benchmarks/acceptance_20261209_155532_instruct_ctx8k_t02_final.md`);
+  `pytest -q` 39 passed. Summary: `docs/test_results/benchmarks/BENCHMARK_SUMMARY.md`.
+- **Latest commit:** `git log --oneline -3` — "perf: switch to qwen3:4b-instruct and compact model
+  observations".
+- **Working tree:** verify with `git status`.
+- **Blockers:** none.
 
 ## How to resume (PowerShell, project root)
 
@@ -21,7 +22,7 @@ git status
 
 ## Exact next action
 
-After the user approves Phase 2: replace `mova/data/sample_city.json` with a stable irregular
+Phase 2 (approved): replace `mova/data/sample_city.json` with a stable irregular
 city (~100–150 nodes, ~20 POIs, named roads/districts), extend `mova/domain/city.py` validation
 (connectivity, reachability of all POIs), keep `routing.py` deterministic (Dijkstra/A*), extend
 the SVG map (zoom/pan already present), and add graph tests. Keep the MCP tool contract stable

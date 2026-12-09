@@ -34,7 +34,7 @@ Write-Host "Installing dependencies from requirements.txt ..."
 if ($LASTEXITCODE -ne 0) { Write-Error "Dependency installation failed. See the pip output above." }
 
 # 4. Ollama + model check (non-fatal: setup can finish before Ollama is started)
-Write-Host "Checking Ollama and the qwen3:4b model ..."
+Write-Host "Checking Ollama and the qwen3:4b-instruct model ..."
 & $venvPython scripts\check_environment.py
 if ($LASTEXITCODE -ne 0) {
     Write-Warning "Environment check reported problems (see above). Fix them before running .\run_mova.bat."

@@ -90,3 +90,24 @@ async def test_empty_answer_falls_back_without_leaking(mcp):
     llm = ScriptedLLM([LLMResponse(content=""), LLMResponse(content="")])
     r = await MovaAgent(llm, mcp).run("x")
     assert r.status == "no_answer" and "think" not in r.reply.lower()
+
+
+# ---- argument grounding guard (D-013) --------------------------------------------------------
+
+def test_grounding_rejects_invented_constraints():
+    from mova.agent.grounding import ungrounded_constraints
+    assert ungrounded_constraints({"max_fare_credits": 10, "arrive_by": "18:00"},
+                                  ["Find a route from home to the university."]) == \
+        ["max_fare_credits=10", "arrive_by=18:00"]
+
+
+def test_grounding_accepts_stated_constraints():
+    from mova.agent.grounding import ungrounded_constraints
+    texts = ["I need to arrive before 9 am, budget 15 credits, walk at most 1 km, no transfers, avoid the bus."]
+    args = {"max_fare_credits": 15, "arrive_by": "09:00", "max_walking_m": 1000, "max_transfers": 0,
+            "avoid_modes": ["bus"]}
+    assert ungrounded_constraints(args, texts) == []
+    assert ungrounded_constraints({"max_fare_credits": -5}, ["budget of -5 credits"]) == []
+    assert ungrounded_constraints({"max_transfers": 0}, ["Aktarmasız gitmek istiyorum"]) == []
+    # constraints stated in an earlier turn of the conversation remain valid
+    assert ungrounded_constraints({"max_fare_credits": 8}, ["My budget is 8 credits.", "Now to the mall."]) == []

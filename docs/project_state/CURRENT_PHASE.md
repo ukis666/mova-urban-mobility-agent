@@ -1,9 +1,11 @@
 # Current Phase
 
-**Approved scope so far:** Phase 0 and Phase 1 only.
+**Approved scope so far:** Phases 0–1, the LLM performance optimisation and **Phase 2**.
+Approval policy (user, 2026-12-09): one phase per approval; stop after Phase 2 and wait for
+explicit approval before Phase 3.
 
-**Status:** Phase 0 PASS · Phase 1 PASS — **stopped. Waiting for explicit user approval to start
-Phase 2** (city graph and interactive map). Do not start Phase 2 without that approval.
+**Status:** Phase 0 PASS · Phase 1 PASS · LLM optimisation PASS (D-012, D-013) · **Phase 2 in
+progress.**
 
 ## Phase 1 acceptance criteria (user + brief) — all PASS (see PROJECT_STATE.md for evidence)
 
@@ -20,7 +22,7 @@ Phase 2** (city graph and interactive map). Do not start Phase 2 without that ap
 11. A visible, separate MCP execution trace.
 12. Thinking output completely hidden.
 
-## Next phase (pending approval): Phase 2 — City graph and interactive map
+## Current phase: Phase 2 — City graph and interactive map
 
 Stable irregular road graph (~100–150 nodes, ~20 POIs, configurable home), named roads,
 intersections, connectors, graph validation, deterministic Dijkstra/A*, interactive map.

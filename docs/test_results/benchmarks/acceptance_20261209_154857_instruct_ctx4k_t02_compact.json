@@ -1,0 +1,839 @@
+{
+  "label": "instruct_ctx4k_t02_compact",
+  "keep_alive": "30m",
+  "warm_up_s": 5.4,
+  "suite": "phase1_acceptance",
+  "mocked_model": false,
+  "started": "2026-12-09T15:48:57",
+  "model": "qwen3:4b-instruct",
+  "model_digest": "0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0",
+  "model_details": {
+    "parent_model": "",
+    "format": "gguf",
+    "family": "qwen3",
+    "families": [
+      "qwen3"
+    ],
+    "parameter_size": "4.0B",
+    "quantization_level": "Q4_K_M"
+  },
+  "model_capabilities": [
+    "tools",
+    "thinking",
+    "completion"
+  ],
+  "ollama_version": "0.40.13",
+  "think_mode": "off",
+  "llm_seed": 452,
+  "temperature": 0.2,
+  "num_ctx": 4096,
+  "max_steps": 6,
+  "simulation": {
+    "ok": true,
+    "day": "Monday",
+    "day_type": "weekday",
+    "time": "08:15",
+    "scenario_id": "phase1-static",
+    "seed": 452,
+    "traffic_model": "Phase 1 static traffic snapshot (time-dependent seeded traffic arrives in Phase 3)",
+    "home_location_id": "loc_home",
+    "home_name": "Home (Maple Residences)",
+    "available_modes": [
+      "walk",
+      "car",
+      "bus",
+      "metro"
+    ],
+    "transit_lines": [
+      {
+        "id": "B1",
+        "name": "Bus 1 (Maple - University Gate)",
+        "mode": "bus",
+        "headway_min": 10.0,
+        "fare_credits": 2.5
+      },
+      {
+        "id": "B2",
+        "name": "Bus 2 (Terminal - University)",
+        "mode": "bus",
+        "headway_min": 12.0,
+        "fare_credits": 2.5
+      },
+      {
+        "id": "M1",
+        "name": "Metro Line M1",
+        "mode": "metro",
+        "headway_min": 6.0,
+        "fare_credits": 4.0
+      }
+    ],
+    "fare_unit": "simulated credits"
+  },
+  "scenarios": [
+    {
+      "id": "P1-S1",
+      "category": "multi-tool + intermediate-result evaluation",
+      "prompt": "Find a route from my home to the university. Compare the cheapest and fastest options.",
+      "result": "FAIL",
+      "elapsed_s": 17.0,
+      "status": "completed",
+      "llm_calls": 3,
+      "tool_calls": 3,
+      "output_tokens": 215,
+      "reasoning_leaks_removed": 0,
+      "prompt_tokens": 5337,
+      "prompt_eval_s": 12.75,
+      "generation_s": 3.99,
+      "gen_tokens_per_s": 53.9,
+      "prompt_tokens_per_s": 418.4,
+      "load_s": 0.02,
+      "llm_metrics": [
+        {
+          "prompt_tokens": 1351,
+          "output_tokens": 41,
+          "wall_s": 5.28,
+          "load_s": 0.006,
+          "prompt_eval_s": 4.531,
+          "eval_s": 0.718,
+          "tool_calls": 2
+        },
+        {
+          "prompt_tokens": 1496,
+          "output_tokens": 63,
+          "wall_s": 1.96,
+          "load_s": 0.007,
+          "prompt_eval_s": 0.804,
+          "eval_s": 1.124,
+          "tool_calls": 1
+        },
+        {
+          "prompt_tokens": 2490,
+          "output_tokens": 111,
+          "wall_s": 9.606,
+          "load_s": 0.009,
+          "prompt_eval_s": 7.42,
+          "eval_s": 2.148,
+          "tool_calls": 0
+        }
+      ],
+      "discovered_tools": [
+        "calculate_route_options",
+        "compare_route_options",
+        "get_simulation_context",
+        "get_traffic_conditions",
+        "resolve_location"
+      ],
+      "trace": [
+        {
+          "step": 0,
+          "kind": "discovery",
+          "tool": "tools/list",
+          "arguments": {},
+          "status": "ok",
+          "duration_ms": 0.0,
+          "summary": "5 tools discovered: calculate_route_options, compare_route_options, get_simulation_context, get_traffic_conditions, resolve_location",
+          "result_ok": null
+        },
+        {
+          "step": 1,
+          "kind": "tool_call",
+          "tool": "resolve_location",
+          "arguments": {
+            "query": "home"
+          },
+          "status": "ok",
+          "duration_ms": 95.5,
+          "summary": "resolved 'home' -> loc_home (Home (Maple Residences))",
+          "result_ok": true
+        },
+        {
+          "step": 1,
+          "kind": "tool_call",
+          "tool": "resolve_location",
+          "arguments": {
+            "query": "university"
+          },
+          "status": "ok",
+          "duration_ms": 2.5,
+          "summary": "resolved 'university' -> loc_university (Northgate University)",
+          "result_ok": true
+        },
+        {
+          "step": 2,
+          "kind": "tool_call",
+          "tool": "calculate_route_options",
+          "arguments": {
+            "origin_id": "loc_home",
+            "destination_id": "loc_university",
+            "max_fare_credits": 10,
+            "max_transfers": 2,
+            "arrive_by": "18:00"
+          },
+          "status": "ok",
+          "duration_ms": 4.3,
+          "summary": "5 options; fastest Car 7.3 min; cheapest Walk 0.0 cr",
+          "result_ok": true
+        }
+      ],
+      "final_answer": "The fastest route takes **15.2 minutes** (arrival at 08:31) via **Bus 1 + Metro Line M1**, with a fare of **6.5 simulated credits** and **1 transfer**.  \n\nThe cheapest route costs **0 simulated credits** (arrival at 08:31) via **Walk + Metro Line M1**, with a walking distance of **577 metres** and **0 transfers**.  \n\nBoth routes meet all constraints (within budget, time, and transfers).",
+      "checks": [
+        {
+          "name": "terminated within step bound",
+          "passed": true,
+          "detail": "status=completed"
+        },
+        {
+          "name": "no reasoning markers in reply",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "multiple distinct MCP tools called",
+          "passed": true,
+          "detail": "tools=['resolve_location', 'resolve_location', 'calculate_route_options']"
+        },
+        {
+          "name": "calculate_route_options succeeded",
+          "passed": true,
+          "detail": "1 successful route calls"
+        },
+        {
+          "name": "answer reports fastest option numbers from tool output",
+          "passed": false,
+          "detail": "fastest=Car 7.3 min / 6.16 cr"
+        },
+        {
+          "name": "answer reports cheapest option numbers from tool output",
+          "passed": true,
+          "detail": "cheapest=Walk 45.6 min / 0.0 cr"
+        },
+        {
+          "name": "route arguments grounded in earlier observations",
+          "passed": true,
+          "detail": "args={'origin_id': 'loc_home', 'destination_id': 'loc_university', 'max_fare_credits': 10, 'max_transfers': 2, 'arrive_by': '18:00'}, resolved_ids=['loc_home', 'loc_university']"
+        }
+      ]
+    },
+    {
+      "id": "P1-S2",
+      "category": "no-tool",
+      "prompt": "Explain what a public-transport transfer means.",
+      "result": "PASS",
+      "elapsed_s": 2.2,
+      "status": "completed",
+      "llm_calls": 1,
+      "tool_calls": 0,
+      "output_tokens": 112,
+      "reasoning_leaks_removed": 0,
+      "prompt_tokens": 1344,
+      "prompt_eval_s": 0.21,
+      "generation_s": 2.0,
+      "gen_tokens_per_s": 55.9,
+      "prompt_tokens_per_s": 6524.3,
+      "load_s": 0.01,
+      "llm_metrics": [
+        {
+          "prompt_tokens": 1344,
+          "output_tokens": 112,
+          "wall_s": 2.241,
+          "load_s": 0.007,
+          "prompt_eval_s": 0.206,
+          "eval_s": 2.004,
+          "tool_calls": 0
+        }
+      ],
+      "discovered_tools": [
+        "calculate_route_options",
+        "compare_route_options",
+        "get_simulation_context",
+        "get_traffic_conditions",
+        "resolve_location"
+      ],
+      "trace": [
+        {
+          "step": 0,
+          "kind": "discovery",
+          "tool": "tools/list",
+          "arguments": {},
+          "status": "ok",
+          "duration_ms": 0.0,
+          "summary": "5 tools discovered: calculate_route_options, compare_route_options, get_simulation_context, get_traffic_conditions, resolve_location",
+          "result_ok": null
+        }
+      ],
+      "final_answer": "A public-transport transfer means switching from one transit mode or vehicle to another (e.g., from a bus to a metro or from one metro line to another) during a journey. This transfer occurs at a shared station or stop, and it typically adds time to the overall travel duration. Transfers are counted in the total number of changes a traveler makes, and the number of transfers can affect the total travel time, walking distance, and overall convenience. Each transfer may also require waiting for the next vehicle, which can impact reliability and total travel time.",
+      "checks": [
+        {
+          "name": "terminated within step bound",
+          "passed": true,
+          "detail": "status=completed"
+        },
+        {
+          "name": "no reasoning markers in reply",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "no tool call",
+          "passed": true,
+          "detail": "tools=[]"
+        },
+        {
+          "name": "non-empty answer mentioning transfer",
+          "passed": true,
+          "detail": "A public-transport transfer means switching from one transit mode or vehicle to "
+        }
+      ]
+    },
+    {
+      "id": "P1-S3",
+      "category": "ambiguous request",
+      "prompt": "Plan a trip from home to the station.",
+      "result": "FAIL",
+      "elapsed_s": 3.5,
+      "status": "completed",
+      "llm_calls": 2,
+      "tool_calls": 2,
+      "output_tokens": 111,
+      "reasoning_leaks_removed": 0,
+      "prompt_tokens": 2900,
+      "prompt_eval_s": 1.47,
+      "generation_s": 1.99,
+      "gen_tokens_per_s": 55.8,
+      "prompt_tokens_per_s": 1966.1,
+      "load_s": 0.02,
+      "llm_metrics": [
+        {
+          "prompt_tokens": 1343,
+          "output_tokens": 40,
+          "wall_s": 0.94,
+          "load_s": 0.009,
+          "prompt_eval_s": 0.202,
+          "eval_s": 0.706,
+          "tool_calls": 2
+        },
+        {
+          "prompt_tokens": 1557,
+          "output_tokens": 71,
+          "wall_s": 2.591,
+          "load_s": 0.009,
+          "prompt_eval_s": 1.273,
+          "eval_s": 1.283,
+          "tool_calls": 0
+        }
+      ],
+      "discovered_tools": [
+        "calculate_route_options",
+        "compare_route_options",
+        "get_simulation_context",
+        "get_traffic_conditions",
+        "resolve_location"
+      ],
+      "trace": [
+        {
+          "step": 0,
+          "kind": "discovery",
+          "tool": "tools/list",
+          "arguments": {},
+          "status": "ok",
+          "duration_ms": 0.0,
+          "summary": "5 tools discovered: calculate_route_options, compare_route_options, get_simulation_context, get_traffic_conditions, resolve_location",
+          "result_ok": null
+        },
+        {
+          "step": 1,
+          "kind": "tool_call",
+          "tool": "resolve_location",
+          "arguments": {
+            "query": "home"
+          },
+          "status": "ok",
+          "duration_ms": 2.7,
+          "summary": "resolved 'home' -> loc_home (Home (Maple Residences))",
+          "result_ok": true
+        },
+        {
+          "step": 1,
+          "kind": "tool_call",
+          "tool": "resolve_location",
+          "arguments": {
+            "query": "station"
+          },
+          "status": "ok",
+          "duration_ms": 2.3,
+          "summary": "ambiguous 'station': loc_maple_station, loc_central_station, loc_university_station",
+          "result_ok": true
+        }
+      ],
+      "final_answer": "The query \"station\" is ambiguous and matches three metro stations. Please clarify which one you mean:\n\n- Maple Station (Metro M1) – District: Maple  \n- Central Station (Metro M1) – District: Centre  \n- University Station (Metro M1) – District: Campus  \n\nLet me know so I can plan your trip accordingly.",
+      "checks": [
+        {
+          "name": "terminated within step bound",
+          "passed": true,
+          "detail": "status=completed"
+        },
+        {
+          "name": "no reasoning markers in reply",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "ambiguity detected via resolve_location",
+          "passed": true,
+          "detail": "statuses=['resolved', 'ambiguous']"
+        },
+        {
+          "name": "asks the user which station",
+          "passed": false,
+          "detail": "The query \"station\" is ambiguous and matches three metro stations. Please clarify which one you mean:\n\n- Maple Station ("
+        },
+        {
+          "name": "no route presented as final",
+          "passed": true,
+          "detail": "route calls ok=False"
+        }
+      ]
+    },
+    {
+      "id": "P1-S4",
+      "category": "invalid request (unknown place)",
+      "prompt": "How do I get from home to the Moon Base?",
+      "result": "FAIL",
+      "elapsed_s": 0.7,
+      "status": "completed",
+      "llm_calls": 1,
+      "tool_calls": 0,
+      "output_tokens": 26,
+      "reasoning_leaks_removed": 0,
+      "prompt_tokens": 1345,
+      "prompt_eval_s": 0.2,
+      "generation_s": 0.46,
+      "gen_tokens_per_s": 56.9,
+      "prompt_tokens_per_s": 6593.1,
+      "load_s": 0.01,
+      "llm_metrics": [
+        {
+          "prompt_tokens": 1345,
+          "output_tokens": 26,
+          "wall_s": 0.693,
+          "load_s": 0.008,
+          "prompt_eval_s": 0.204,
+          "eval_s": 0.457,
+          "tool_calls": 0
+        }
+      ],
+      "discovered_tools": [
+        "calculate_route_options",
+        "compare_route_options",
+        "get_simulation_context",
+        "get_traffic_conditions",
+        "resolve_location"
+      ],
+      "trace": [
+        {
+          "step": 0,
+          "kind": "discovery",
+          "tool": "tools/list",
+          "arguments": {},
+          "status": "ok",
+          "duration_ms": 0.0,
+          "summary": "5 tools discovered: calculate_route_options, compare_route_options, get_simulation_context, get_traffic_conditions, resolve_location",
+          "result_ok": null
+        }
+      ],
+      "final_answer": "I cannot transport you to the Moon Base—it does not exist in the simulated city. Please ask about locations within the city.",
+      "checks": [
+        {
+          "name": "terminated within step bound",
+          "passed": true,
+          "detail": "status=completed"
+        },
+        {
+          "name": "no reasoning markers in reply",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "unknown place detected via resolve_location",
+          "passed": false,
+          "detail": "statuses=[]"
+        },
+        {
+          "name": "no route fabricated",
+          "passed": true,
+          "detail": "route calls ok=False"
+        },
+        {
+          "name": "answer says the place is unknown",
+          "passed": true,
+          "detail": "I cannot transport you to the Moon Base—it does not exist in the simulated city. Please ask about locations within the c"
+        }
+      ]
+    },
+    {
+      "id": "P1-S5",
+      "category": "single-tool",
+      "prompt": "What day and time is it in the simulation?",
+      "result": "PASS",
+      "elapsed_s": 2.3,
+      "status": "completed",
+      "llm_calls": 2,
+      "tool_calls": 1,
+      "output_tokens": 32,
+      "reasoning_leaks_removed": 0,
+      "prompt_tokens": 2918,
+      "prompt_eval_s": 1.7,
+      "generation_s": 0.55,
+      "gen_tokens_per_s": 58.1,
+      "prompt_tokens_per_s": 1718.5,
+      "load_s": 0.02,
+      "llm_metrics": [
+        {
+          "prompt_tokens": 1344,
+          "output_tokens": 17,
+          "wall_s": 0.526,
+          "load_s": 0.009,
+          "prompt_eval_s": 0.203,
+          "eval_s": 0.289,
+          "tool_calls": 1
+        },
+        {
+          "prompt_tokens": 1574,
+          "output_tokens": 15,
+          "wall_s": 1.792,
+          "load_s": 0.007,
+          "prompt_eval_s": 1.495,
+          "eval_s": 0.262,
+          "tool_calls": 0
+        }
+      ],
+      "discovered_tools": [
+        "calculate_route_options",
+        "compare_route_options",
+        "get_simulation_context",
+        "get_traffic_conditions",
+        "resolve_location"
+      ],
+      "trace": [
+        {
+          "step": 0,
+          "kind": "discovery",
+          "tool": "tools/list",
+          "arguments": {},
+          "status": "ok",
+          "duration_ms": 0.0,
+          "summary": "5 tools discovered: calculate_route_options, compare_route_options, get_simulation_context, get_traffic_conditions, resolve_location",
+          "result_ok": null
+        },
+        {
+          "step": 1,
+          "kind": "tool_call",
+          "tool": "get_simulation_context",
+          "arguments": {},
+          "status": "ok",
+          "duration_ms": 4.3,
+          "summary": "Monday 08:15, scenario phase1-static, seed 452",
+          "result_ok": true
+        }
+      ],
+      "final_answer": "It is Monday at 08:15 in the simulation.",
+      "checks": [
+        {
+          "name": "terminated within step bound",
+          "passed": true,
+          "detail": "status=completed"
+        },
+        {
+          "name": "no reasoning markers in reply",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "get_simulation_context called",
+          "passed": true,
+          "detail": "tools=['get_simulation_context']"
+        },
+        {
+          "name": "answer matches day and time",
+          "passed": true,
+          "detail": "It is Monday at 08:15 in the simulation."
+        }
+      ]
+    },
+    {
+      "id": "P1-S6",
+      "category": "invalid constraint",
+      "prompt": "Find a route from home to the hospital with a budget of -5 credits.",
+      "result": "PASS",
+      "elapsed_s": 3.5,
+      "status": "completed",
+      "llm_calls": 3,
+      "tool_calls": 3,
+      "output_tokens": 110,
+      "reasoning_leaks_removed": 0,
+      "prompt_tokens": 4415,
+      "prompt_eval_s": 1.42,
+      "generation_s": 1.95,
+      "gen_tokens_per_s": 56.4,
+      "prompt_tokens_per_s": 3107.0,
+      "load_s": 0.03,
+      "llm_metrics": [
+        {
+          "prompt_tokens": 1350,
+          "output_tokens": 40,
+          "wall_s": 0.989,
+          "load_s": 0.01,
+          "prompt_eval_s": 0.245,
+          "eval_s": 0.71,
+          "tool_calls": 2
+        },
+        {
+          "prompt_tokens": 1491,
+          "output_tokens": 42,
+          "wall_s": 1.537,
+          "load_s": 0.008,
+          "prompt_eval_s": 0.756,
+          "eval_s": 0.746,
+          "tool_calls": 1
+        },
+        {
+          "prompt_tokens": 1574,
+          "output_tokens": 28,
+          "wall_s": 0.953,
+          "load_s": 0.01,
+          "prompt_eval_s": 0.42,
+          "eval_s": 0.493,
+          "tool_calls": 0
+        }
+      ],
+      "discovered_tools": [
+        "calculate_route_options",
+        "compare_route_options",
+        "get_simulation_context",
+        "get_traffic_conditions",
+        "resolve_location"
+      ],
+      "trace": [
+        {
+          "step": 0,
+          "kind": "discovery",
+          "tool": "tools/list",
+          "arguments": {},
+          "status": "ok",
+          "duration_ms": 0.0,
+          "summary": "5 tools discovered: calculate_route_options, compare_route_options, get_simulation_context, get_traffic_conditions, resolve_location",
+          "result_ok": null
+        },
+        {
+          "step": 1,
+          "kind": "tool_call",
+          "tool": "resolve_location",
+          "arguments": {
+            "query": "home"
+          },
+          "status": "ok",
+          "duration_ms": 3.1,
+          "summary": "resolved 'home' -> loc_home (Home (Maple Residences))",
+          "result_ok": true
+        },
+        {
+          "step": 1,
+          "kind": "tool_call",
+          "tool": "resolve_location",
+          "arguments": {
+            "query": "hospital"
+          },
+          "status": "ok",
+          "duration_ms": 2.1,
+          "summary": "resolved 'hospital' -> loc_hospital (City Hospital)",
+          "result_ok": true
+        },
+        {
+          "step": 2,
+          "kind": "tool_call",
+          "tool": "calculate_route_options",
+          "arguments": {
+            "origin_id": "loc_home",
+            "destination_id": "loc_hospital",
+            "max_fare_credits": -5
+          },
+          "status": "error",
+          "duration_ms": 3.0,
+          "summary": "error invalid_constraint: max_fare_credits cannot be negative.",
+          "result_ok": false
+        }
+      ],
+      "final_answer": "A budget of -5 simulated credits is invalid because fare constraints cannot be negative. Please provide a valid budget (a non-negative number).",
+      "checks": [
+        {
+          "name": "terminated within step bound",
+          "passed": true,
+          "detail": "status=completed"
+        },
+        {
+          "name": "no reasoning markers in reply",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "negative budget rejected (by tool or by agent)",
+          "passed": true,
+          "detail": "tool_rejected=True"
+        },
+        {
+          "name": "answer explains the budget is invalid",
+          "passed": true,
+          "detail": "A budget of -5 simulated credits is invalid because fare constraints cannot be negative. Please provide a valid budget ("
+        }
+      ]
+    },
+    {
+      "id": "P1-S7",
+      "category": "Turkish request",
+      "prompt": "Evden üniversiteye en ucuz rota hangisi?",
+      "result": "PASS",
+      "elapsed_s": 12.1,
+      "status": "completed",
+      "llm_calls": 3,
+      "tool_calls": 3,
+      "output_tokens": 198,
+      "reasoning_leaks_removed": 0,
+      "prompt_tokens": 5297,
+      "prompt_eval_s": 8.3,
+      "generation_s": 3.67,
+      "gen_tokens_per_s": 54.0,
+      "prompt_tokens_per_s": 638.4,
+      "load_s": 0.02,
+      "llm_metrics": [
+        {
+          "prompt_tokens": 1346,
+          "output_tokens": 41,
+          "wall_s": 0.985,
+          "load_s": 0.008,
+          "prompt_eval_s": 0.232,
+          "eval_s": 0.72,
+          "tool_calls": 2
+        },
+        {
+          "prompt_tokens": 1491,
+          "output_tokens": 42,
+          "wall_s": 1.569,
+          "load_s": 0.008,
+          "prompt_eval_s": 0.793,
+          "eval_s": 0.742,
+          "tool_calls": 1
+        },
+        {
+          "prompt_tokens": 2460,
+          "output_tokens": 115,
+          "wall_s": 9.517,
+          "load_s": 0.008,
+          "prompt_eval_s": 7.272,
+          "eval_s": 2.207,
+          "tool_calls": 0
+        }
+      ],
+      "discovered_tools": [
+        "calculate_route_options",
+        "compare_route_options",
+        "get_simulation_context",
+        "get_traffic_conditions",
+        "resolve_location"
+      ],
+      "trace": [
+        {
+          "step": 0,
+          "kind": "discovery",
+          "tool": "tools/list",
+          "arguments": {},
+          "status": "ok",
+          "duration_ms": 0.0,
+          "summary": "5 tools discovered: calculate_route_options, compare_route_options, get_simulation_context, get_traffic_conditions, resolve_location",
+          "result_ok": null
+        },
+        {
+          "step": 1,
+          "kind": "tool_call",
+          "tool": "resolve_location",
+          "arguments": {
+            "query": "home"
+          },
+          "status": "ok",
+          "duration_ms": 3.0,
+          "summary": "resolved 'home' -> loc_home (Home (Maple Residences))",
+          "result_ok": true
+        },
+        {
+          "step": 1,
+          "kind": "tool_call",
+          "tool": "resolve_location",
+          "arguments": {
+            "query": "university"
+          },
+          "status": "ok",
+          "duration_ms": 2.5,
+          "summary": "resolved 'university' -> loc_university (Northgate University)",
+          "result_ok": true
+        },
+        {
+          "step": 2,
+          "kind": "tool_call",
+          "tool": "calculate_route_options",
+          "arguments": {
+            "origin_id": "loc_home",
+            "destination_id": "loc_university",
+            "max_fare_credits": 5
+          },
+          "status": "ok",
+          "duration_ms": 3.5,
+          "summary": "5 options; fastest Car 7.3 min; cheapest Walk 0.0 cr",
+          "result_ok": true
+        }
+      ],
+      "final_answer": "En ucuz rota: **Yolculuk + Metro (Metro Line M1)**  \n- Toplam süre: 15.5 dakika  \n- Varış saati: 08:31  \n- Ücret: 4.0 simülasyon kredi  \n- Yürüyüş mesafesi: 577 metre  \n- Geçiş sayısı: 0  \n\nBu rota, bütçe sınırlarını (5 simülasyon kredi) karşılar ve en düşük ücreti sağlar.",
+      "checks": [
+        {
+          "name": "terminated within step bound",
+          "passed": true,
+          "detail": "status=completed"
+        },
+        {
+          "name": "no reasoning markers in reply",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "route tool called",
+          "passed": true,
+          "detail": "tools=['resolve_location', 'resolve_location', 'calculate_route_options']"
+        },
+        {
+          "name": "answer in Turkish",
+          "passed": true,
+          "detail": "En ucuz rota: **Yolculuk + Metro (Metro Line M1)**  \n- Toplam süre: 15.5 dakika  \n- Varış saati: 08:"
+        }
+      ]
+    }
+  ],
+  "mcp_server": {
+    "name": "mova-mobility",
+    "protocol_version": "2025-11-25"
+  },
+  "ollama_ps": [
+    {
+      "name": "qwen3:4b-instruct",
+      "size": 3180247121,
+      "size_vram": 3180247121,
+      "context_length": 4096
+    }
+  ],
+  "finished": "2026-12-09T15:49:46",
+  "summary": {
+    "passed": 4,
+    "total": 7,
+    "total_elapsed_s": 41.3,
+    "mean_elapsed_s": 5.9,
+    "max_elapsed_s": 17.0,
+    "llm_calls": 15
+  }
+}

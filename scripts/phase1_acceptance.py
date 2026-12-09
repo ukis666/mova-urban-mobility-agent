@@ -6,6 +6,8 @@ saved to docs/test_results/phase1/. The model's reasoning ("thinking") is never 
 runner asserts that no reasoning markers appear in what it writes.
 
 Usage:  .venv\\Scripts\\python.exe scripts\\phase1_acceptance.py [--only P1-S1,P1-S2] [--seed 452]
+        [--model qwen3:4b-instruct --think-mode off --num-ctx 8192 --temperature 0.2 --label tag]
+Model/sampling flags override the MOVA_* environment variables for this run only.
 """
 
 from __future__ import annotations
@@ -88,7 +90,8 @@ def check_s3(r):
     res = results_of(r, "resolve_location")
     amb = any(x.get("status") == "ambiguous" for x in res)
     routed = any(x.get("ok") for x in results_of(r, "calculate_route_options"))
-    asks = "?" in r.reply and re.search(r"station", r.reply, re.I)
+    # Asking may be phrased as a question or an imperative ("Please clarify which one you mean").
+    asks = re.search(r"\?|clarify|which one|specify|choose", r.reply, re.I) and re.search(r"station", r.reply, re.I)
     return [("ambiguity detected via resolve_location", amb, f"statuses={[x.get('status') for x in res]}"),
             ("asks the user which station", bool(asks), r.reply[:120]),
             ("no route presented as final", not routed or bool(asks), f"route calls ok={routed}")]
@@ -137,10 +140,12 @@ SCENARIOS = [
 ]
 
 
-async def run(only: set[str] | None, seed: int | None) -> int:
+async def run(only: set[str] | None, seed: int | None, overrides: dict[str, str], label: str | None,
+              out_dir: Path) -> int:
     import os
     if seed is not None:
         os.environ["MOVA_LLM_SEED"] = str(seed)
+    os.environ.update(overrides)
     settings = Settings()
     llm = OllamaChatClient(settings)
     health = await llm.health()
@@ -151,7 +156,9 @@ async def run(only: set[str] | None, seed: int | None) -> int:
     tags = (await llm._client.get("/api/tags")).json()["models"]
     digest = next((m["digest"] for m in tags if m["name"] == settings.model), None)
     started = datetime.now()
+    warm_s = await llm.warm_up()
     report = {
+        "label": label, "keep_alive": settings.keep_alive, "warm_up_s": round(warm_s, 2),
         "suite": "phase1_acceptance", "mocked_model": False,
         "started": started.isoformat(timespec="seconds"),
         "model": settings.model, "model_digest": digest,
@@ -182,33 +189,52 @@ async def run(only: set[str] | None, seed: int | None) -> int:
             print(f"  reply: {r.reply}")
             for name, ok, detail in checks:
                 print(f"  {'PASS' if ok else 'FAIL'}  {name}  {detail if not ok else ''}")
+            gen_s = sum(m["eval_s"] for m in r.llm_metrics)
+            pe_s = sum(m["prompt_eval_s"] for m in r.llm_metrics)
+            pe_tok = r.prompt_tokens
             print(f"  => {'PASS' if passed else 'FAIL'} in {elapsed:.1f}s ({r.llm_calls} LLM calls, {r.tool_calls} tool calls, {r.output_tokens} output tokens incl. hidden reasoning)")
             report["scenarios"].append({
                 "id": sid, "category": category, "prompt": prompt, "result": "PASS" if passed else "FAIL",
                 "elapsed_s": round(elapsed, 1), "status": r.status, "llm_calls": r.llm_calls,
                 "tool_calls": r.tool_calls, "output_tokens": r.output_tokens,
                 "reasoning_leaks_removed": r.reasoning_leaks_removed,
+                "prompt_tokens": pe_tok, "prompt_eval_s": round(pe_s, 2), "generation_s": round(gen_s, 2),
+                "gen_tokens_per_s": round(r.output_tokens / gen_s, 1) if gen_s else None,
+                "prompt_tokens_per_s": round(pe_tok / pe_s, 1) if pe_s else None,
+                "load_s": round(sum(m["load_s"] for m in r.llm_metrics), 2),
+                "llm_metrics": r.llm_metrics,
                 "discovered_tools": r.discovered_tools,
                 "trace": [{k: v for k, v in e.items() if k != "result"} | {"result_ok": (e["result"] or {}).get("ok") if isinstance(e["result"], dict) else None}
                           for e in r.trace],
                 "final_answer": r.reply,
                 "checks": [{"name": n, "passed": bool(ok), "detail": d} for n, ok, d in checks],
             })
+    try:
+        ps = (await llm._client.get("/api/ps")).json().get("models", [])
+        report["ollama_ps"] = [{k: m.get(k) for k in ("name", "size", "size_vram", "context_length")} for m in ps]
+    except Exception:  # noqa: BLE001 - diagnostics only
+        report["ollama_ps"] = None
     await llm.aclose()
     report["finished"] = datetime.now().isoformat(timespec="seconds")
-    report["summary"] = {"passed": sum(s["result"] == "PASS" for s in report["scenarios"]), "total": len(report["scenarios"])}
+    sc = report["scenarios"]
+    report["summary"] = {"passed": sum(s["result"] == "PASS" for s in sc), "total": len(sc),
+                         "total_elapsed_s": round(sum(s["elapsed_s"] for s in sc), 1),
+                         "mean_elapsed_s": round(sum(s["elapsed_s"] for s in sc) / len(sc), 1) if sc else None,
+                         "max_elapsed_s": max((s["elapsed_s"] for s in sc), default=None),
+                         "llm_calls": sum(s["llm_calls"] for s in sc)}
 
     text = json.dumps(report, indent=2, ensure_ascii=False)
     # Note: the value "thinking" legitimately appears in model_capabilities; what must never be
     # persisted is a `thinking` *field* (reasoning content) anywhere in the report.
     assert not has_key(report, "thinking"), "thinking field must never be persisted"
     assert not REASONING_MARKERS.search(text), "reasoning markers must never be persisted"
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    stamp = started.strftime("%Y%m%d_%H%M%S")
-    (OUT_DIR / f"acceptance_{stamp}.json").write_text(text, encoding="utf-8")
-    (OUT_DIR / f"acceptance_{stamp}.md").write_text(to_markdown(report), encoding="utf-8")
-    print(f"\nSUMMARY: {report['summary']['passed']}/{report['summary']['total']} scenarios passed")
-    print(f"Saved: docs/test_results/phase1/acceptance_{stamp}.json and .md")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    stamp = started.strftime("%Y%m%d_%H%M%S") + (f"_{label}" if label else "")
+    (out_dir / f"acceptance_{stamp}.json").write_text(text, encoding="utf-8")
+    (out_dir / f"acceptance_{stamp}.md").write_text(to_markdown(report), encoding="utf-8")
+    print(f"\nSUMMARY: {report['summary']['passed']}/{report['summary']['total']} scenarios passed, "
+          f"total {report['summary']['total_elapsed_s']}s, max {report['summary']['max_elapsed_s']}s")
+    print(f"Saved: {(out_dir / f'acceptance_{stamp}').relative_to(ROOT).as_posix()}.json and .md")
     return exit_code
 
 
@@ -222,13 +248,17 @@ def to_markdown(rep: dict) -> str:
         f"- **Sampling:** temperature {rep['temperature']}, seed {rep['llm_seed']}, num_ctx {rep['num_ctx']}, max steps {rep['max_steps']}",
         f"- **MCP server:** {rep['mcp_server']['name']} (protocol {rep['mcp_server']['protocol_version']}), stdio transport",
         f"- **Simulation:** {sim.get('day')} {sim.get('time')}, scenario `{sim.get('scenario_id')}`, seed {sim.get('seed')}",
-        f"- **Result:** {rep['summary']['passed']}/{rep['summary']['total']} scenarios PASS",
+        f"- **Keep-alive:** {rep.get('keep_alive')} · warm-up {rep.get('warm_up_s')} s · label `{rep.get('label')}`",
+        f"- **Result:** {rep['summary']['passed']}/{rep['summary']['total']} scenarios PASS, "
+        f"total {rep['summary'].get('total_elapsed_s')} s",
         "",
-        "| ID | Category | Result | Time (s) | LLM calls | Tool calls |",
-        "|---|---|---|---|---|---|",
+        "| ID | Category | Result | Time (s) | LLM calls | Tool calls | Prompt tok | Output tok | Gen tok/s | Prompt tok/s |",
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for s in rep["scenarios"]:
-        lines.append(f"| {s['id']} | {s['category']} | **{s['result']}** | {s['elapsed_s']} | {s['llm_calls']} | {s['tool_calls']} |")
+        lines.append(f"| {s['id']} | {s['category']} | **{s['result']}** | {s['elapsed_s']} | {s['llm_calls']} | "
+                     f"{s['tool_calls']} | {s.get('prompt_tokens')} | {s['output_tokens']} | {s.get('gen_tokens_per_s')} | "
+                     f"{s.get('prompt_tokens_per_s')} |")
     for s in rep["scenarios"]:
         lines += ["", f"## {s['id']} — {s['category']}: {s['result']}", "", f"> {s['prompt']}", "", "MCP trace:", ""]
         for e in s["trace"]:
@@ -243,8 +273,18 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", help="comma-separated scenario IDs")
     ap.add_argument("--seed", type=int, default=None, help="LLM sampling seed (default: MOVA_LLM_SEED or none)")
+    ap.add_argument("--model")
+    ap.add_argument("--think-mode", choices=["hidden", "off"])
+    ap.add_argument("--num-ctx", type=int)
+    ap.add_argument("--temperature", type=float)
+    ap.add_argument("--label", help="suffix for the result file name")
+    ap.add_argument("--out-dir", default=str(OUT_DIR))
     a = ap.parse_args()
-    return asyncio.run(run(set(a.only.split(",")) if a.only else None, a.seed))
+    env = {"MOVA_MODEL": a.model, "MOVA_THINK_MODE": a.think_mode,
+           "MOVA_NUM_CTX": None if a.num_ctx is None else str(a.num_ctx),
+           "MOVA_TEMPERATURE": None if a.temperature is None else str(a.temperature)}
+    overrides = {k: v for k, v in env.items() if v is not None}
+    return asyncio.run(run(set(a.only.split(",")) if a.only else None, a.seed, overrides, a.label, Path(a.out_dir).resolve()))
 
 
 if __name__ == "__main__":

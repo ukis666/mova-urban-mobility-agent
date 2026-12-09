@@ -36,6 +36,10 @@ class LLMResponse:
     prompt_tokens: int = 0
     output_tokens: int = 0                        # includes hidden reasoning tokens
     duration_s: float = 0.0
+    # Ollama-reported timings (seconds); used for benchmarks only.
+    load_s: float = 0.0
+    prompt_eval_s: float = 0.0
+    eval_s: float = 0.0
 
 
 class OllamaChatClient:
@@ -83,6 +87,7 @@ class OllamaChatClient:
             # "hidden": reasoning is routed to the `thinking` field, which we drop below.
             "think": self.settings.think_mode == "hidden",
             "options": options,
+            "keep_alive": self.settings.keep_alive,
         }
         if tools:
             payload["tools"] = tools
@@ -121,7 +126,41 @@ class OllamaChatClient:
             prompt_tokens=int(body.get("prompt_eval_count") or 0),
             output_tokens=int(body.get("eval_count") or 0),
             duration_s=time.perf_counter() - start,
+            load_s=_ns(body.get("load_duration")),
+            prompt_eval_s=_ns(body.get("prompt_eval_duration")),
+            eval_s=_ns(body.get("eval_duration")),
         )
+
+    async def warm_up(self) -> float:
+        """Load the model into memory (empty request) so the first user message is not a cold start."""
+        start = time.perf_counter()
+        try:
+            await self._client.post("/api/chat", json={"model": self.settings.model, "messages": [],
+                                                        "keep_alive": self.settings.keep_alive,
+                                                        "options": {"num_ctx": self.settings.num_ctx}})
+        except httpx.HTTPError:
+            pass
+        return time.perf_counter() - start
+
+
+def _ns(value) -> float:
+    return round(int(value or 0) / 1e9, 3)
+
+
+def _simplify_property(prop: dict) -> dict:
+    """Collapse `anyOf: [T, null]` + `default: null` (optional parameters) into plain `T`.
+
+    Optionality is already expressed by the property not being in `required`; the explicit null
+    branch and default make small models fill optional constraints with invented values.
+    """
+    prop = {k: v for k, v in prop.items() if k not in ("title", "default")}
+    variants = prop.get("anyOf")
+    if isinstance(variants, list):
+        non_null = [v for v in variants if v.get("type") != "null"]
+        if len(non_null) == 1:
+            prop.pop("anyOf")
+            prop = {**non_null[0], **prop}
+    return prop
 
 
 def tool_specs_to_ollama(specs) -> list[dict]:
@@ -130,6 +169,7 @@ def tool_specs_to_ollama(specs) -> list[dict]:
     for s in specs:
         schema = dict(s.input_schema)
         schema.pop("title", None)
+        schema["properties"] = {k: _simplify_property(v) for k, v in (schema.get("properties") or {}).items()}
         schema.setdefault("type", "object")
         schema.setdefault("properties", {})
         tools.append({"type": "function", "function": {"name": s.name, "description": s.description, "parameters": schema}})

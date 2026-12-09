@@ -50,11 +50,20 @@ async def lifespan(app: FastAPI):
     app.state.lock = asyncio.Lock()
     app.state.sessions: dict[str, list[dict]] = {}
     health = await llm.health()
+    app.state.warm_up_s = None
+    warm_task = None
     if not health.get("reachable") or not health.get("model_installed"):
         log.warning("LLM not ready: %s", health.get("error"))
+    else:
+        async def _warm() -> None:  # load the model once so the first chat message is not a cold start
+            app.state.warm_up_s = round(await llm.warm_up(), 2)
+            log.info("Model warm-up finished in %ss", app.state.warm_up_s)
+        warm_task = asyncio.create_task(_warm())
     try:
         yield
     finally:
+        if warm_task is not None and not warm_task.done():
+            warm_task.cancel()
         await mcp.close()
         await llm.aclose()
 
@@ -78,6 +87,8 @@ async def health():
                        "tools": tools}
     except Exception as exc:  # pragma: no cover - diagnostic path
         info["mcp"] = {"connected": False, "error": str(exc)}
+    info["warm_up_s"] = app.state.warm_up_s
+    info["num_ctx"] = app.state.settings.num_ctx
     info["ready"] = bool(info.get("reachable") and info.get("model_installed") and info["mcp"].get("connected"))
     return info
 

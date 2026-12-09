@@ -14,7 +14,7 @@ import urllib.error
 import urllib.request
 
 OLLAMA_URL = os.environ.get("MOVA_OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
-MODEL = os.environ.get("MOVA_MODEL", "qwen3:4b")
+MODEL = os.environ.get("MOVA_MODEL", "qwen3:4b-instruct")
 
 
 def _get(path: str, payload: dict | None = None, timeout: float = 5.0) -> dict:
@@ -65,7 +65,7 @@ def main() -> int:
     if "tools" not in caps:
         print("  [FAIL] The model does not report tool-calling capability.")
         ok = False
-    print(f"Thinking mode used by MOVA: {os.environ.get('MOVA_THINK_MODE', 'hidden')} (see docs/DECISIONS.md D-004)")
+    print(f"Thinking mode used by MOVA: {os.environ.get('MOVA_THINK_MODE', 'off')} (see docs/DECISIONS.md D-004, D-012)")
     print("RESULT:", "OK" if ok else "PROBLEMS FOUND")
     return 0 if ok else 1
 

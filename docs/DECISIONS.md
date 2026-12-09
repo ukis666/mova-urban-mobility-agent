@@ -112,3 +112,29 @@ Decision:
   published history and a force-push, which the project rules forbid without explicit approval.
   Safe correction procedure, if the user approves it, is documented in
   `docs/project_state/RESUME.md` ("Optional: attribution correction").
+
+## D-012 — Model and inference configuration (2026-12-09, user-directed optimisation)
+- **Model:** `qwen3:4b-instruct` (Ollama ID `0edcdef34593`; GGUF metadata Qwen3 4B Instruct-2507,
+  Q4_K_M) replaces `qwen3:4b` (Thinking-2507) as the default. It is a genuine non-thinking model,
+  so `think=false` is sent (`MOVA_THINK_MODE=off`); the sanitiser and the `thinking`-field drop stay
+  in place as defence in depth. The thinking model remains installed and selectable via
+  `MOVA_MODEL=qwen3:4b MOVA_THINK_MODE=hidden`.
+- **Runtime:** Ollama with its Vulkan backend (already 100 % GPU). ROCm is unsupported for this
+  GPU on Windows; llama.cpp direct with flash attention off was measured but not adopted
+  (second runtime, slower generation). Details: `docs/test_results/benchmarks/BENCHMARK_SUMMARY.md`.
+- **Settings:** num_ctx 8192, temperature 0.2, top_p 0.95, top_k 20, num_predict 1024,
+  keep_alive 30m, model warm-up at dashboard start.
+- **Prompt size:** prompt processing time grows super-linearly with prompt length on this
+  GPU/backend, so the model receives a compact view of route results (same numbers, no map
+  geometry, plus "highlights" naming fastest/cheapest options). The dashboard still receives the
+  full authoritative result.
+- Measured: 7/7 acceptance, 45 s total (was 346 s); multi-tool ~15 s; simple 2–4 s.
+
+## D-013 — Argument-grounding guard (2026-12-09)
+- The instruct model tends to fill optional route constraints with invented values (budget 10,
+  deadline 18:00). `mova/agent/grounding.py` checks `calculate_route_options` constraint arguments
+  against the user's messages in the conversation; unsupported ones are **not executed** and the
+  model receives `ungrounded_constraint` as the observation, then decides how to continue. The
+  rejection appears in the MCP trace. This guards inputs only; tool choice remains the model's.
+- Optional parameters are shown to the model without `anyOf [T, null]` / `default: null`
+  (optionality is expressed by `required`).

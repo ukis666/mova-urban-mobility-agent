@@ -1,0 +1,82 @@
+{
+  "label": "vulkan_ollama-default_ctx8k",
+  "host": "http://127.0.0.1:11434",
+  "model": "qwen3:4b-instruct",
+  "num_ctx": 8192,
+  "cold_start": {
+    "wall_s": 5.56,
+    "load_s": 5.05,
+    "prompt_tokens": 175,
+    "prompt_tok_s": 456.6,
+    "gen_tokens": 8,
+    "gen_tok_s": 67.8
+  },
+  "warm_small_prompt": {
+    "median_wall_s": 0.93,
+    "runs": [
+      {
+        "wall_s": 0.93,
+        "load_s": 0.01,
+        "prompt_tokens": 174,
+        "prompt_tok_s": 453.1,
+        "gen_tokens": 32,
+        "gen_tok_s": 62.0
+      },
+      {
+        "wall_s": 0.93,
+        "load_s": 0.01,
+        "prompt_tokens": 174,
+        "prompt_tok_s": 452.8,
+        "gen_tokens": 32,
+        "gen_tok_s": 62.6
+      },
+      {
+        "wall_s": 0.93,
+        "load_s": 0.01,
+        "prompt_tokens": 173,
+        "prompt_tok_s": 445.7,
+        "gen_tokens": 32,
+        "gen_tok_s": 62.5
+      }
+    ]
+  },
+  "warm_large_prompt": {
+    "median_wall_s": 22.11,
+    "median_prompt_tok_s": 159.9,
+    "median_gen_tok_s": 50.2,
+    "runs": [
+      {
+        "wall_s": 22.07,
+        "load_s": 0.01,
+        "prompt_tokens": 3097,
+        "prompt_tok_s": 159.4,
+        "gen_tokens": 128,
+        "gen_tok_s": 49.1
+      },
+      {
+        "wall_s": 22.11,
+        "load_s": 0.01,
+        "prompt_tokens": 3094,
+        "prompt_tok_s": 159.9,
+        "gen_tokens": 128,
+        "gen_tok_s": 50.2
+      },
+      {
+        "wall_s": 22.12,
+        "load_s": 0.01,
+        "prompt_tokens": 3090,
+        "prompt_tok_s": 159.9,
+        "gen_tokens": 128,
+        "gen_tok_s": 50.2
+      }
+    ]
+  },
+  "ollama_ps": [
+    {
+      "name": "qwen3:4b-instruct",
+      "size": 3877571133,
+      "size_vram": 3877571133,
+      "context_length": 8192
+    }
+  ]
+}
