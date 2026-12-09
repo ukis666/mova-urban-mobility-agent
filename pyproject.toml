@@ -1,0 +1,17 @@
+[project]
+name = "mova"
+version = "0.1.0"
+description = "MOVA - MCP-based context-aware urban mobility agent (CSE452 NLP project)"
+requires-python = ">=3.11,<3.13"
+readme = "README.md"
+
+[tool.setuptools.packages.find]
+include = ["mova*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "real_llm: integration test that calls the real local Qwen3-4B model through Ollama (set MOVA_REAL_LLM=1)",
+]
