@@ -67,7 +67,19 @@ Update `RESUME.md` and `PROJECT_STATE.md` after each meaningful milestone, befor
 long operations, at every phase boundary, and before ending a session. Append to
 `PHASE_LOG.md`. Record new decisions in `DECISIONS.md` (append-only; supersede, don't delete).
 
-## 7. Commit style
+## 7. Commit style and attribution policy (applies to Claude Code and Codex)
 
-Conventional commits, e.g. `feat: add local LLM and MCP vertical slice`. One verified phase per
-commit (small follow-up fix commits are fine).
+- Conventional commits, concise and technical: `<type>: <imperative summary>` (types: `feat`,
+  `fix`, `docs`, `test`, `refactor`, `chore`), optional short body describing the technical
+  change. Example: `feat: add local LLM and MCP vertical slice`.
+- One verified phase per commit (small follow-up fix commits are fine).
+- **No `Co-Authored-By` trailers, no "Generated with …" footers, no session links, and no
+  promotional AI branding** in commit messages, PR descriptions, the application UI, README,
+  report or presentation. Claude Code enforces this via `.claude/settings.json`
+  (`attribution.commit = ""`, `attribution.pr = ""`, `sessionUrl = false`); Codex must follow the
+  same rule manually.
+- Keep required third-party license notices (e.g. dependency licenses) and any academic disclosure
+  of AI-tool use that the course requires; such a disclosure belongs in the report's
+  methodology/contribution section, written factually, not as branding.
+- Never rewrite published history to change attribution without explicit user approval
+  (see `docs/DECISIONS.md` D-011).
