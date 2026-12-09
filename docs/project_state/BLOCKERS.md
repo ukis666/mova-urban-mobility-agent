@@ -6,7 +6,7 @@ _None._ All phases complete.
 
 ## Open items for the group
 
-- Group member names/IDs and individual contributions (report §8, slide footers) — placeholders.
+- Speaker assignment in `deliverables/presentation/PRESENTATION_GUIDE.md` (`[member]` cells).
 - Timed rehearsal of the slides by the presenters.
 
 ## Decisions awaiting the user

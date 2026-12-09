@@ -1,7 +1,9 @@
 # MOVA — Presentation guide (5 minutes total: 3 slides + live demo)
 
 Files: `MOVA_Presentation.pptx` / `.pdf` (3 slides, speaker notes included), `DEMO_SCRIPT.md`.
-Replace the `[group member names]` footer and assign speakers before presenting.
+Team: Ulas Sahin (220610027), Volkan Yilmaz (220610006), Serkan Gurbuz (230611003), Emirhan
+Keven (220610037); roles in `CONTRIBUTORS.md`. Speakers are not assigned yet: fill in the
+`[member]` cells below. Every member should be able to answer questions on the whole system.
 
 ## Timing plan
 

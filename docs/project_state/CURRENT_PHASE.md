@@ -6,8 +6,9 @@ explicit approval before the next.
 
 **Status:** Phase 0 PASS · Phase 1 PASS · LLM optimisation PASS (D-012, D-013) · Phase 2 PASS
 (D-014–D-016) · Phase 3 PASS (D-017, D-018) · Phase 4 PASS (D-019, D-020) · Phase 5 PASS (D-021,
-D-022) · Phase 6 PASS (D-023) — **all phases complete.** Open items for the group: member names
-and contributions in report and slides; their own timed slide rehearsal.
+D-022) · Phase 6 PASS (D-023) — **all phases complete.** Team information is in place
+(`CONTRIBUTORS.md`). Open items for the group: speaker assignment and their own timed slide
+rehearsal.
 
 ## Phase 1 acceptance criteria (user + brief) — all PASS (see PROJECT_STATE.md for evidence)
 

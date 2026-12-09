@@ -315,6 +315,8 @@ arguments and answers; the model still chooses every tool call):
   constraints, the left column gives the route table more height, a route-check notice shows
   `check_route` results verbatim under the reply, and static assets carry a version query to
   avoid stale browser caches.
-- Group member names and contributions are labelled placeholders in the report and slides; they
-  must be filled in by the group (open item).
+- Team composition (names, student IDs, departments, roles, responsibilities) confirmed by the
+  user on 2026-12-09 and recorded in `CONTRIBUTORS.md`, report §8, the title block and the slide
+  footer. The report presents assigned roles and responsibilities, not claimed individual work.
+  The AI assistance disclosure is kept verbatim in the report and `CONTRIBUTORS.md`.
 

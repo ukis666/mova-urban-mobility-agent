@@ -21,7 +21,7 @@
 
 \title{\vspace{-1.2cm}\textbf{MOVA: an MCP-based Urban Mobility Agent with a Local LLM}\\[2pt]
 \large CSE452 Natural Language Processing --- Term Project Report}
-\author{\small Group members: \textit{[GROUP MEMBER NAMES AND STUDENT IDS --- to be filled in by the group]}}
+\author{\small Ulas Sahin (220610027) \quad Volkan Yilmaz (220610006) \quad Serkan Gurbuz (230611003) \quad Emirhan Keven (220610037)}
 \date{\small December 2026}
 
 \begin{document}
@@ -49,7 +49,7 @@ and not a fixed tool sequence --- running entirely on a local model.
 \node[box=orange!10, right=of web] (agent) {Agent loop\\(bounded, guards)};
 \node[box=green!8, above=of agent] (llm) {Ollama\\Qwen3-4B-Instruct};
 \node[box=orange!10, right=of agent] (client) {MCP client\\(stdio)};
-\node[box=red!7, right=12mm of client] (server) {MOVA MCP server\\6 agent tools, 1 dashboard\\tool, 3 resources};
+\node[box=red!7, right=17mm of client] (server) {MOVA MCP server\\6 agent tools, 1 dashboard\\tool, 3 resources};
 \node[box=gray!10, below=of server] (domain) {Domain engines: city graph,\\traffic, routing, economics};
 \draw[arr] (ui) -- (web); \draw[arr] (web) -- (agent);
 \draw[arr, <->] (agent) -- node[right]{\tiny chat + tool specs} (llm);
@@ -196,10 +196,25 @@ claims may be loose, and constraint detection is pattern-based. The city and its
 fictional and simplified; delay risk is an estimate, not a probability. Conversations are kept in
 server memory only.
 
-\section{Individual contributions}
-\textit{[To be filled in by the group: each member's name and actual contribution, e.g. MCP server
-and tools, agent loop, simulation and economics, dashboard, testing, report and presentation. All
-members must understand the complete system.]}
+\section{Team members and responsibilities}
+\begin{table}[h]
+\centering\footnotesize
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.3cm}l>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Member & Student ID & Department & Role & Responsibilities \\
+\midrule
+Ulas Sahin & 220610027 & Software Eng. & System architecture and AI agent integration & MCP client/server, Qwen3-4B integration, agent orchestration, dynamic tool discovery, system integration \\
+Volkan Yilmaz & 220610006 & Computer Eng. & City infrastructure and traffic simulation & City graph, road network, simulation clock, seeded traffic generation, traffic profiles, scenario validation \\
+Serkan Gurbuz & 230611003 & Software Eng. & Routing and transportation economics & Route planning, multimodal transport, fuel consumption, parking fees, public transport fares, cost optimization \\
+Emirhan Keven & 220610037 & Software Eng. & Dashboard development and quality assurance & Interactive dashboard, map visualization, chat interface integration, MCP execution traces, testing, documentation, presentation coordination \\
+\bottomrule
+\end{tabularx}
+\caption{Team roles and areas of responsibility.}
+\end{table}
+
+\noindent\textbf{Shared responsibilities.} All four members are expected to understand the complete
+system, participate in integration testing and be prepared to explain the architecture and
+implementation during the presentation.
 
 \vspace{2pt}\noindent\textbf{AI assistance disclosure.} Parts of the implementation and
 documentation were developed with the help of AI coding assistants (Claude Code, Codex); all

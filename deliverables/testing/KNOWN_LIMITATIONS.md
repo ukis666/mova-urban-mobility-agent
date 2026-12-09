@@ -46,5 +46,6 @@ boundary.
 
 ## Deliverables
 
-- Group member names and individual contributions in the report and slides are placeholders
-  until the group provides them.
+- The report and `CONTRIBUTORS.md` list each member's assigned role and areas of responsibility
+  as confirmed by the group; they are not derived from commit history.
+- Presentation speakers are not assigned yet (`PRESENTATION_GUIDE.md`).

@@ -91,3 +91,8 @@ Append-only, newest last.
   script with timed rehearsal, six genuine screenshots, known limitations, source ZIP.
 - Open items for the group: member names, contributions, slide rehearsal.
 
+## 2026-12-09 — Team information added (post Phase 6)
+- Confirmed team composition added: `CONTRIBUTORS.md` (new, included in the source ZIP), report
+  title block and §8 (roles and responsibilities table, shared responsibilities), slide footer,
+  presentation guide, README. AI assistance disclosure unchanged. Report still 4 pages.
+

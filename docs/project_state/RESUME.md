@@ -25,10 +25,10 @@ Economics coefficients live only in `scripts/build_city.py`; re-run it after edi
 
 ## Exact next action
 
-None pending. Open items for the group: fill in member names/IDs and contributions in
-`deliverables/report/MOVA_Report.tex` (rebuild with pdflatex + bibtex) and in the slide footer
-(`scripts/build_presentation.py`, rebuild with python-pptx, export PDF from PowerPoint); rehearse
-the slides. After any code change: commit, then `scripts/package_source.py` to rebuild the ZIP.
+None pending. Team information is in `CONTRIBUTORS.md`, report §8 and the slide footer.
+Open items for the group: assign speakers in `PRESENTATION_GUIDE.md` and rehearse the slides.
+To change the report: edit `deliverables/report/MOVA_Report.tex`, rebuild with pdflatex + bibtex.
+To change the slides: `scripts/build_presentation.py` with python-pptx, export PDF from PowerPoint. After any code change: commit, then `scripts/package_source.py` to rebuild the ZIP.
 
 ## Optional: attribution correction (only with explicit user approval)
 

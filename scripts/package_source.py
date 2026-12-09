@@ -24,7 +24,7 @@ EXCLUDE = [":(exclude)deliverables", ":(exclude).claude", ":(exclude)MOVA_PROJEC
 FORBIDDEN_PATHS = re.compile(r"(^|/)(\.venv|venv|__pycache__|\.pytest_cache|runtime|logs|models)(/|$)|"
                              r"\.(gguf|safetensors|bin|pyc|log|env|key|pem)$", re.I)
 MACHINE_PATH = re.compile(r"[A-Za-z]:\\\\?Users\\\\?[^\\\s\"']+|/home/[a-z]+/|/Users/[A-Za-z]+/")
-REQUIRED = ["README.md", "requirements.txt", "pyproject.toml", "run_mova.bat", "stop_mova.bat",
+REQUIRED = ["README.md", "CONTRIBUTORS.md", "requirements.txt", "pyproject.toml", "run_mova.bat", "stop_mova.bat",
             "scripts/setup_windows.ps1", "scripts/check_environment.py", "mova/mcp_server/server.py",
             "mova/mcp_client/client.py", "mova/agent/agent.py", "mova/data/city.json"]
 

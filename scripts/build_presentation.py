@@ -113,7 +113,7 @@ def title(slide, t, color, sub=None, sub_color=MUTED):
 
 
 def footer(slide, n, color):
-    text(slide, 0.6, 7.02, 9, 0.3, "MOVA · CSE452 NLP term project · [group member names]", size=10, color=color, name="Footer")
+    text(slide, 0.6, 7.02, 9, 0.3, "MOVA · CSE452 NLP term project · U. Sahin, V. Yilmaz, S. Gurbuz, E. Keven", size=10, color=color, name="Footer")
     text(slide, 12.0, 7.02, 0.75, 0.3, f"{n}/3", size=10, color=color, align=PP_ALIGN.RIGHT, name="Slide number")
 
 

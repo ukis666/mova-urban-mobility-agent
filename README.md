@@ -146,6 +146,11 @@ tests/       pytest suite
 docs/        architecture, decisions, test plan, project state, test results
 ```
 
+## Team
+
+Ulas Sahin, Volkan Yilmaz, Serkan Gurbuz and Emirhan Keven — roles, student IDs and
+responsibilities in [`CONTRIBUTORS.md`](CONTRIBUTORS.md).
+
 ## For coding agents
 
 Read `AGENTS.md` (shared instructions) and `docs/project_state/RESUME.md` before making changes.
