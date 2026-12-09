@@ -168,3 +168,41 @@ Decision:
 - Controls: wheel/drag, +/−/reset buttons, double-click reset, layer toggles (traffic, bus,
   metro, labels). Selected routes draw each leg along its path in the line's colour; walking
   dotted; alternatives faint; A/B pins at origin and destination.
+
+## D-017 — Simulation world: clock, scenarios and revisions owned by the MCP server (2026-12-09)
+
+- The MCP server holds the single `World` (`mova/domain/world.py`): scenario (seed, mode), clock
+  (day, minute, running, speed). Dashboard controls go through the dashboard-only MCP tool
+  `control_simulation` (tool `_meta.audience = "dashboard"`); the agent filters it out of the
+  tools offered to the LLM, so the model cannot change time or scenario.
+- Every calculation uses one immutable `Snapshot`; its `revision` (`<scenario_id>/<Day>-<HHMM>`)
+  is returned with every route and traffic result. Same seed + time + configuration → same
+  revision → same numbers.
+- Modes: `random` (new seed per fresh server session and per Generate New Scenario), `demo`
+  (seed 452) and `test` (seed 20261209), both Monday 08:15; selected with `MOVA_SIM_MODE`.
+  Tests and the acceptance runner use Test Mode. State is written to
+  `runtime/simulation_state.json` (gitignored); `MOVA_SIM_RESUME=1` resumes it after a restart.
+  A browser refresh never changes the scenario because it lives in the server.
+- During a chat turn the web backend pauses a running clock and resumes it afterwards, so all
+  tool calls of one request see one revision. If the revision changed since a conversation's
+  previous turn, a system note tells the model that earlier numbers are outdated.
+- `compare_route_options` reuses the exact cached options (and their revision) instead of
+  recomputing on a newer state; mixed revisions produce a warning.
+
+## D-018 — Time-dependent seeded traffic model (2026-12-09)
+
+- `factor = baseline(road) × (1 + Σ active profile increases)`; outside profile windows a bounded
+  seeded variation of ±4 % per 15-minute slot; night (22:00–06:00) × 0.93; never below 1.0.
+- Profile increases are drawn once per (seed, profile, road) inside their band, with a small
+  per-slot wobble clamped back into the band, and ramp linearly over 30 min at window edges.
+  Example: ASD Avenue +40–60 % on weekday mornings 08:00–10:00 for every seed (tested for 25 seeds).
+- Profiles (all fictional, in `scripts/build_city.py` → `traffic_model`): weekday morning and
+  evening peaks on commuter corridors, weekday lunchtime in the centre, weekend shopping/leisure,
+  Saturday match day on Stadium Road.
+- Randomness is a SHA-256 hash of (seed, component, road, day, slot): no global RNG state, so
+  values are reproducible and do not change when a tool is called again or the page is refreshed.
+- Routing is time-dependent: each road's factor is taken at the time the vehicle enters it.
+  Car and bus react to traffic; metro and walking do not. `departure_time` / `departure_day`
+  evaluate the same scenario at another time (what-if, flagged `what_if: true`); the grounding
+  guard rejects them unless the user mentioned that time/day.
+

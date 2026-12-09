@@ -106,7 +106,9 @@ def compact_for_llm(tool: str, data: Any) -> Any:
         o = by_id.get(summary.get(key))
         if o:
             highlights[label] = {k: o[k] for k in ("route_id", "label", "total_time_min", "arrival_time", "fare_credits")}
+    scen = data.get("scenario") or {}
     slim = {"ok": data.get("ok", True), "departure_time": data.get("simulation_time"),
+            "traffic_period": scen.get("period"), "what_if": bool(scen.get("what_if")),
             "highlights": highlights, "options": options}
     if data.get("notes"):
         slim["notes"] = data["notes"]
@@ -119,12 +121,15 @@ class MovaAgent:
         self.max_steps = max_steps
         self.system_prompt = system_prompt
 
-    async def run(self, user_text: str, history: list[dict] | None = None) -> AgentResult:
+    async def run(self, user_text: str, history: list[dict] | None = None,
+                  context_note: str | None = None) -> AgentResult:
+        """Run one bounded agent turn. `context_note` (optional) is a system note placed before the
+        user message, e.g. that the simulation state changed since earlier answers."""
         result = AgentResult(reply="", status="completed")
         trace: list[TraceEvent] = []
 
         # 1. Runtime tool discovery through MCP (tools/list).
-        specs = await self.tools.list_tools()
+        specs = [s for s in await self.tools.list_tools() if not getattr(s, "for_dashboard_only", False)]
         tool_names = {s.name for s in specs}
         result.discovered_tools = sorted(tool_names)
         trace.append(TraceEvent(step=0, kind="discovery", tool="tools/list", status="ok",
@@ -133,6 +138,8 @@ class MovaAgent:
 
         messages: list[dict] = [{"role": "system", "content": self.system_prompt}]
         messages += [m for m in (history or []) if m.get("role") in ("user", "assistant")]
+        if context_note:
+            messages.append({"role": "system", "content": context_note})
         messages.append({"role": "user", "content": user_text})
 
         user_texts = [m.get("content", "") for m in messages if m.get("role") == "user"]

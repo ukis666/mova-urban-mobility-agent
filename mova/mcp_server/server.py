@@ -10,16 +10,19 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Annotated, Any
+from collections import OrderedDict
+from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver import MCPServer
 from pydantic import Field
 
+from mova.config import PROJECT_ROOT
 from mova.domain.city import get_city, map_payload
 from mova.domain.locations import resolve
 from mova.domain.routing import RoutingError, calculate_options, compare_options
 from mova.domain.simulation import simulation_context
-from mova.domain.traffic import traffic_conditions
+from mova.domain.traffic import level_for, road_factors, traffic_conditions
+from mova.domain.world import World, WorldError
 
 logging.basicConfig(level=logging.WARNING)
 
@@ -34,11 +37,26 @@ mcp = MCPServer(
     log_level="WARNING",
 )
 
+# The single authority for simulation time and scenario (D-017). Created lazily so importing the
+# module (e.g. in tests) does not start a scenario.
+_WORLD: World | None = None
+# Recently computed route options: route_id -> (option, scenario). compare_route_options uses
+# these exact values so a comparison never silently mixes traffic states.
+_ROUTE_CACHE: "OrderedDict[str, tuple[dict, dict]]" = OrderedDict()
+DASHBOARD_ONLY = {"audience": "dashboard"}  # tools with this meta are not offered to the LLM
+
+
+def world() -> World:
+    global _WORLD
+    if _WORLD is None:
+        _WORLD = World.from_city(get_city().raw, state_file=PROJECT_ROOT / "runtime" / "simulation_state.json")
+    return _WORLD
+
 
 def _guard(fn, *args, **kwargs) -> dict[str, Any]:
     try:
         return fn(*args, **kwargs)
-    except RoutingError as exc:
+    except (RoutingError, WorldError) as exc:
         return exc.as_result()
     except Exception as exc:  # unexpected failure -> structured error, never a crash
         logging.exception("tool failure")
@@ -47,13 +65,13 @@ def _guard(fn, *args, **kwargs) -> dict[str, Any]:
 
 @mcp.tool(
     description=(
-        "Get the current simulation context: day, time, scenario ID and seed, the user's home "
-        "location ID, available transport modes and transit lines with fares. Use it for questions "
-        "about the simulated day/time or when you need the home location ID."
+        "Get the current simulation context: day, time, period (e.g. weekday morning peak), scenario "
+        "ID, seed and revision, the user's home location ID, available transport modes and transit "
+        "lines with fares. Use it for questions about the simulated day/time."
     )
 )
 def get_simulation_context() -> dict[str, Any]:
-    return _guard(simulation_context, get_city())
+    return _guard(lambda: simulation_context(get_city(), world().status()))
 
 
 @mcp.tool(
@@ -73,14 +91,16 @@ def resolve_location(
 
 @mcp.tool(
     description=(
-        "Get current road traffic in the simulated city: traffic level (light/moderate/heavy) and "
-        "travel-time factor per road. Optionally filter by road name. Metro is not affected by road traffic."
+        "Get road traffic in the simulated city at the current simulation time: traffic level "
+        "(light/moderate/heavy), travel-time factor, change versus the road's baseline and the active "
+        "time profile per road. Without a road name it lists the busiest roads. Metro is not affected "
+        "by road traffic."
     )
 )
 def get_traffic_conditions(
     road_name: Annotated[str | None, Field(description="Optional road name filter, e.g. 'ASD Avenue'.")] = None,
 ) -> dict[str, Any]:
-    return _guard(traffic_conditions, get_city(), road_name)
+    return _guard(lambda: traffic_conditions(get_city(), world().snapshot(), road_name))
 
 
 @mcp.tool(
@@ -90,7 +110,9 @@ def get_traffic_conditions(
         "fare (simulated credits), walking distance (m), transfers, traffic exposure, reliability, legs "
         "and constraint checks, plus a summary naming the fastest and cheapest route_ids. Optional "
         "constraints (set them only when the user stated them): max_fare_credits, max_walking_m, "
-        "max_transfers, arrive_by (HH:MM), avoid_modes."
+        "max_transfers, arrive_by (HH:MM), avoid_modes. Traffic is evaluated at the current "
+        "simulation time unless departure_time/departure_day ask about another time. Results carry "
+        "the scenario revision they were computed on."
     )
 )
 def calculate_route_options(
@@ -101,12 +123,22 @@ def calculate_route_options(
     max_transfers: Annotated[int | None, Field(description="Maximum number of transit transfers. Omit unless the user stated a limit.")] = None,
     arrive_by: Annotated[str | None, Field(description="Arrival deadline, 24-hour HH:MM. Omit unless the user stated a deadline.")] = None,
     avoid_modes: Annotated[list[str] | None, Field(description="Modes to exclude: 'car', 'bus', 'metro'. Omit unless the user asked to avoid a mode.")] = None,
+    departure_time: Annotated[str | None, Field(description="Departure time HH:MM for a what-if question about another time. Omit to depart now (current simulation time).")] = None,
+    departure_day: Annotated[str | None, Field(description="Departure day (Monday..Sunday) for a what-if question. Omit for today.")] = None,
 ) -> dict[str, Any]:
+    snap = world().snapshot()  # one consistent world state for the whole calculation
     result = _guard(
         calculate_options, get_city(), origin_id, destination_id,
         max_fare_credits=max_fare_credits, max_walking_m=max_walking_m, max_transfers=max_transfers,
-        arrive_by=arrive_by, avoid_modes=avoid_modes,
+        arrive_by=arrive_by, avoid_modes=avoid_modes, world=snap,
+        departure_time=departure_time, departure_day=departure_day,
     )
+    if result.get("ok"):
+        for opt in result["options"]:
+            _ROUTE_CACHE[opt["route_id"]] = (opt, result["scenario"])
+            _ROUTE_CACHE.move_to_end(opt["route_id"])
+        while len(_ROUTE_CACHE) > 200:
+            _ROUTE_CACHE.popitem(last=False)
     if result.get("ok") is False and result["error"]["code"] == "unknown_location_id":
         # Help the model recover: suggest the ID if the text resolves unambiguously.
         for value in (origin_id, destination_id):
@@ -127,7 +159,38 @@ def calculate_route_options(
 def compare_route_options(
     route_ids: Annotated[list[str], Field(description="Two or more route_id values from calculate_route_options.")],
 ) -> dict[str, Any]:
-    return _guard(compare_options, get_city(), route_ids)
+    return _guard(lambda: compare_options(get_city(), route_ids, world=world().snapshot(), cache=_ROUTE_CACHE))
+
+
+# ---- Dashboard-only tool (meta audience=dashboard; the agent does not offer it to the LLM) ----
+
+@mcp.tool(
+    description=(
+        "Control the simulation clock and scenario (dashboard controls): play, pause, set_speed, "
+        "advance, set_time, new_scenario. Returns the new simulation status."
+    ),
+    meta=DASHBOARD_ONLY,
+)
+def control_simulation(
+    action: Annotated[Literal["status", "play", "pause", "set_speed", "advance", "set_time", "new_scenario"], Field(description="Clock or scenario action.")],
+    speed: Annotated[int | None, Field(description="Simulated seconds per real second (1, 60, 300, 900).")] = None,
+    minutes: Annotated[int | None, Field(description="Minutes to advance.")] = None,
+    day: Annotated[str | None, Field(description="Day name for set_time.")] = None,
+    time: Annotated[str | None, Field(description="HH:MM for set_time.")] = None,
+    mode: Annotated[str | None, Field(description="Scenario mode for new_scenario: random, demo or test.")] = None,
+    seed: Annotated[int | None, Field(description="Optional explicit seed for new_scenario in random mode.")] = None,
+) -> dict[str, Any]:
+    w = world()
+    actions = {
+        "status": lambda: w.status(),
+        "play": lambda: w.play(speed),
+        "pause": lambda: w.pause(),
+        "set_speed": lambda: w.set_speed(speed if speed is not None else 60),
+        "advance": lambda: w.advance(minutes if minutes is not None else 15),
+        "set_time": lambda: w.set_time(day, time),
+        "new_scenario": lambda: w.new_scenario(mode, seed),
+    }
+    return _guard(lambda: {"ok": True, **actions[action]()})
 
 
 # ---- Resources for the dashboard (not tools; not offered to the LLM) ----------------------
@@ -141,11 +204,22 @@ def city_map_resource() -> str:
 @mcp.resource("mova://simulation/context", name="simulation_context",
               description="Current simulation context for the dashboard header.", mime_type="application/json")
 def simulation_context_resource() -> str:
-    return json.dumps(simulation_context(get_city()))
+    return json.dumps(simulation_context(get_city(), world().status()))
+
+
+@mcp.resource("mova://traffic/current", name="traffic_current",
+              description="Traffic factor per road edge at the current simulation time (dashboard map).",
+              mime_type="application/json")
+def traffic_resource() -> str:
+    snap = world().snapshot()
+    factors = road_factors(get_city(), snap)
+    return json.dumps({"scenario": snap.describe(), "factors": factors,
+                       "levels": {rid: level_for(f) for rid, f in factors.items()}})
 
 
 def main() -> None:
     get_city()  # fail fast on invalid data
+    world()     # start (or resume) the simulation session
     mcp.run()  # stdio transport
 
 

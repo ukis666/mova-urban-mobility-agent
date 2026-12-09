@@ -111,3 +111,22 @@ def test_grounding_accepts_stated_constraints():
     assert ungrounded_constraints({"max_transfers": 0}, ["Aktarmasız gitmek istiyorum"]) == []
     # constraints stated in an earlier turn of the conversation remain valid
     assert ungrounded_constraints({"max_fare_credits": 8}, ["My budget is 8 credits.", "Now to the mall."]) == []
+
+
+@with_mcp
+async def test_dashboard_tool_hidden_and_context_note_placed(mcp):
+    llm = ScriptedLLM([LLMResponse(content="ok")])
+    r = await MovaAgent(llm, mcp).run("route?", [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "hello"}],
+                                      context_note="[MOVA system note] state changed")
+    assert "control_simulation" not in r.discovered_tools
+    assert "control_simulation" not in {t["function"]["name"] for t in llm.seen_tools[0]}
+    roles = [m["role"] for m in llm.seen_messages[0]]
+    assert roles == ["system", "user", "assistant", "system", "user"]
+
+
+def test_grounding_what_if_departure():
+    from mova.agent.grounding import ungrounded_constraints
+    assert ungrounded_constraints({"departure_time": "18:00"}, ["What if I leave at 18:00?"]) == []
+    assert ungrounded_constraints({"departure_time": "17:30"}, ["Route home to uni"]) == ["departure_time=17:30"]
+    assert ungrounded_constraints({"departure_day": "Saturday"}, ["Cumartesi günü evden stadyuma"]) == []
+    assert ungrounded_constraints({"departure_day": "Friday"}, ["Route home to uni"]) == ["departure_day=Friday"]

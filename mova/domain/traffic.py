@@ -1,9 +1,12 @@
-"""Traffic conditions (Phase 1: one fixed, fictional snapshot)."""
+"""Traffic conditions for a world snapshot (time-dependent, seeded; see traffic_model.py)."""
 
 from __future__ import annotations
 
 from mova.domain.city import City
 from mova.domain.locations import normalize
+from mova.domain.world import Snapshot
+
+LEVELS = {"light": "factor < 1.15", "moderate": "1.15-1.45", "heavy": ">= 1.45"}
 
 
 def level_for(factor: float) -> str:
@@ -14,18 +17,27 @@ def level_for(factor: float) -> str:
     return "heavy"
 
 
-def traffic_conditions(city: City, road_name: str | None = None) -> dict:
+def road_factors(city: City, world: Snapshot) -> dict[str, float]:
+    """Factor per road edge ID (for the dashboard map)."""
+    return {r.id: world.factor(r.name, r.road_class) for r in city.roads.values()}
+
+
+def traffic_conditions(city: City, world: Snapshot, road_name: str | None = None) -> dict:
     by_name: dict[str, dict] = {}
     for road in city.roads.values():
-        f = city.traffic_factor(road)
-        entry = by_name.setdefault(road.name, {
-            "road": road.name, "road_class": road.road_class, "traffic_level": level_for(f),
-            "travel_time_factor": f, "extra_delay_percent": round((f - 1.0) * 100),
-            "segments": [],
-        })
-        entry["segments"].append(f"{city.nodes[road.a].name} - {city.nodes[road.b].name}")
+        if road.name in by_name:
+            continue
+        info = world.model.explain(road.name, road.road_class, world.day, world.minute)
+        by_name[road.name] = {
+            "road": road.name, "road_class": road.road_class,
+            "traffic_level": level_for(info["travel_time_factor"]),
+            "travel_time_factor": info["travel_time_factor"],
+            "baseline_factor": info["baseline_factor"],
+            "change_vs_baseline_percent": info["change_vs_baseline_percent"],
+            "extra_delay_percent": round((info["travel_time_factor"] - 1.0) * 100),
+            "active_profiles": info["active_profiles"],
+        }
     roads = sorted(by_name.values(), key=lambda r: -r["travel_time_factor"])
-    sim = city.simulation
     if road_name:
         q = normalize(road_name)
         matches = [r for r in roads if q in normalize(r["road"])]
@@ -34,11 +46,15 @@ def traffic_conditions(city: City, road_name: str | None = None) -> dict:
                                            "message": f"No road called '{road_name}' exists in the simulated city.",
                                            "known_roads": sorted(by_name)}}
         roads = matches
+    else:
+        roads = roads[:12]  # busiest roads; ask for a specific road for the others
     return {
         "ok": True,
-        "simulation_time": f"{sim['day']} {sim['time']}",
-        "traffic_model": sim["traffic_model"],
+        "scenario": world.describe(),
+        "simulation_time": f"{world.day_name} {world.time}",
         "roads": roads,
-        "legend": {"light": "factor < 1.15", "moderate": "1.15-1.45", "heavy": ">= 1.45"},
-        "notes": ["travel_time_factor multiplies car and bus travel time; metro is not affected by road traffic."],
+        "legend": LEVELS,
+        "notes": ["travel_time_factor multiplies car and bus travel time (1.0 = free flow); metro is not "
+                  "affected by road traffic.",
+                  "Fictional simulation profiles: baseline x day/time profile x bounded seeded variation."],
     }

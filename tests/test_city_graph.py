@@ -5,6 +5,8 @@ import math
 
 import pytest
 
+from sim_support import SNAP, calc, compare
+
 from mova.domain.city import HOME_LOCATION_ID, get_city, load_city, map_payload, transit_path
 from mova.domain.routing import calculate_options
 
@@ -90,12 +92,12 @@ def test_every_poi_pair_from_home_has_a_route(city):
     for loc_id in city.locations:
         if loc_id == HOME_LOCATION_ID or city.locations[loc_id].node == city.locations[HOME_LOCATION_ID].node:
             continue
-        r = calculate_options(city, HOME_LOCATION_ID, loc_id)
+        r = calc(city, HOME_LOCATION_ID, loc_id)
         assert r["ok"] and r["options"], loc_id
 
 
 def test_route_geometry_follows_roads_and_tracks(city):
-    r = calculate_options(city, "loc_home", "loc_university")
+    r = calc(city, "loc_home", "loc_university")
     for opt in r["options"]:
         for leg in opt["legs"]:
             path = leg["path"]
@@ -111,7 +113,7 @@ def test_route_geometry_follows_roads_and_tracks(city):
 
 
 def test_leg_distances_match_road_lengths(city):
-    r = calculate_options(city, "loc_home", "loc_hospital")
+    r = calc(city, "loc_home", "loc_hospital")
     for opt in r["options"]:
         for leg in opt["legs"]:
             if leg["mode"] in ("walk", "car", "bus"):

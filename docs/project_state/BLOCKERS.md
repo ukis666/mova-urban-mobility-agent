@@ -2,7 +2,7 @@
 
 ## Open
 
-_None._ Phase 3 needs user approval only.
+_None._ Phase 4 needs user approval only.
 
 ## Decisions awaiting the user
 
@@ -18,6 +18,10 @@ _None._
 - **R-3 RAM headroom.** 15.4 GB total; the model runs in VRAM (3.9 GB at 8K context).
 - **R-4 Small-model grounding.** The instruct model sometimes invents optional constraints
   (guarded, D-013) and may misquote options; Phase 5 adds structured answer validation (brief §13.6).
+
+- **R-5 Clock vs. conversation.** Earlier answers in a conversation reflect older revisions;
+  mitigated by the revision-change system note and the stale-route notice (D-017). The model may
+  still occasionally paraphrase traffic terms loosely (e.g. "baseline").
 
 ## Resolved
 

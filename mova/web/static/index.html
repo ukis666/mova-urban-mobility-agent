@@ -12,14 +12,44 @@
       <span class="logo">MOVA</span>
       <span class="tagline">MCP-based urban mobility agent · local Qwen3-4B</span>
     </div>
-    <div class="sim" id="sim-info" aria-live="polite">
-      <div class="sim-item"><span class="k">Simulation</span><span class="v" id="sim-time">—</span></div>
-      <div class="sim-item"><span class="k">Scenario</span><span class="v" id="sim-scenario">—</span></div>
-      <div class="sim-item"><span class="k">Seed</span><span class="v" id="sim-seed">—</span></div>
-      <div class="sim-item muted" title="Clock controls and seeded scenarios are scheduled for Phase 3">Clock controls: Phase 3</div>
-    </div>
     <div class="health" id="health"><span class="dot"></span><span id="health-text">Checking…</span></div>
   </header>
+
+  <div class="simbar" id="simbar">
+    <div class="clock">
+      <span class="clock-day" id="sim-day">—</span>
+      <span class="clock-time" id="sim-time">--:--</span>
+      <span class="clock-period" id="sim-period"></span>
+    </div>
+    <div class="sim-controls">
+      <button id="sim-play" class="sim-btn primary" title="Play / pause the simulation clock">▶ Play</button>
+      <select id="sim-speed" title="Simulation speed">
+        <option value="1">1× (real time)</option>
+        <option value="60" selected>60× (1 min/s)</option>
+        <option value="300">300× (5 min/s)</option>
+        <option value="900">900× (15 min/s)</option>
+      </select>
+      <button class="sim-btn" data-advance="15" title="Advance 15 simulated minutes">+15 min</button>
+      <button class="sim-btn" data-advance="60" title="Advance one simulated hour">+1 h</button>
+      <span class="sep"></span>
+      <select id="sim-day-select" title="Day of the week">
+        <option>Monday</option><option>Tuesday</option><option>Wednesday</option><option>Thursday</option>
+        <option>Friday</option><option>Saturday</option><option>Sunday</option>
+      </select>
+      <input id="sim-time-input" type="time" value="08:15" title="Simulation time">
+      <button class="sim-btn" id="sim-set" title="Jump to the selected day and time">Set</button>
+      <span class="sep"></span>
+      <select id="sim-mode" title="Scenario mode: Random = new seed per scenario; Demo/Test = fixed seed">
+        <option value="random">Random</option><option value="demo">Demo (fixed)</option><option value="test">Test (fixed)</option>
+      </select>
+      <button class="sim-btn" id="sim-new" title="Generate a new scenario (new traffic realisation)">Generate New Scenario</button>
+    </div>
+    <div class="scenario">
+      <div><span class="k">Scenario</span><span class="v" id="sim-scenario">—</span></div>
+      <div><span class="k">Seed</span><span class="v" id="sim-seed">—</span></div>
+      <div><span class="k">Revision</span><span class="v mono" id="sim-revision">—</span></div>
+    </div>
+  </div>
 
   <main class="layout">
     <section class="left">
@@ -53,7 +83,7 @@
         </div>
       </div>
       <div class="card routes-card">
-        <div class="card-head"><h2>Route comparison</h2><span class="sub" id="routes-sub">Ask MOVA for a route to compare options.</span></div>
+        <div class="card-head"><h2>Route comparison</h2><span class="sub" id="routes-sub">Ask MOVA for a route to compare options.</span><span class="stale" id="routes-stale" hidden>Traffic has changed since these routes were calculated — ask MOVA to re-plan.</span></div>
         <div class="table-wrap">
           <table id="routes-table">
             <thead><tr><th>Option</th><th>Time</th><th>Arrive</th><th>Fare</th><th>Walk</th><th>Transfers</th><th>Traffic</th><th>Constraints</th></tr></thead>
@@ -77,6 +107,7 @@
           <button class="chip">Explain what a public-transport transfer means.</button>
           <button class="chip">Plan a trip from home to the station.</button>
           <button class="chip">How busy is ASD Avenue right now?</button>
+          <button class="chip">What if I leave home for the university at 18:00 instead?</button>
         </div>
         <form class="composer" id="composer">
           <textarea id="input" rows="2" placeholder="Describe your journey…" maxlength="2000"></textarea>

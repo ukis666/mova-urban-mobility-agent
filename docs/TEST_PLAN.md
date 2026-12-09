@@ -52,8 +52,25 @@ in persisted results; loop terminates within `MAX_STEPS`.
 Plus the 7 real-model acceptance scenarios re-run on the new city
 (`docs/test_results/phase2/`) and a manual dashboard check (zoom, pan, reset, route display).
 
-## 4. Phase 3–6 tests (planned; brief §10 and addendum §13.6)
+## 4. Phase 3 tests (clock, scenarios, traffic) — `tests/test_simulation.py`
 
-Same-seed reproducibility, different-seed variation, weekday/weekend profiles, peak traffic, bus
-traffic sensitivity, metro independence, budget/deadline validation, follow-up context, tool
-argument validation, disruption-driven replanning, agent termination, clean-environment setup.
+| Area | Test |
+|---|---|
+| Reproducibility | same seed → identical factors; same seed → identical route options |
+| Variation | different seeds differ on most roads; all factors stay in 1.0–2.6 (20 seeds) |
+| Profiles | ASD Avenue +40–60 % on weekday mornings for 25 seeds; weekday vs weekend; evening peak; weekend shopping; night reduction; Saturday match day; `explain()` lists active profiles |
+| Clock | play/pause/speed with a fake clock, week rollover, invalid actions rejected |
+| Revisions | reading never changes the revision; advance changes it; same time → same revision |
+| Scenarios | random mode draws new seeds; Demo/Test fixed; explicit seed; persistence + resume |
+| Routing | car and bus slower at peak than at night; metro and walk unchanged; scenario + what-if tags |
+| Consistency | compare uses the cached values the user saw; mixed revisions warn |
+| Agent | dashboard-only tool hidden from the LLM; revision-change note placement; what-if grounding |
+
+Real-model regression (`scripts/phase1_acceptance.py`, Test Mode) adds **P3-S1** (what-if
+departure at 18:00: tool called with `departure_time`, result tagged what-if, answer quotes the
+car time) and **P3-S2** (current ASD Avenue traffic level).
+
+## 5. Phase 4–6 tests (planned; brief §10 and addendum §13.6)
+
+Budget/deadline validation, transport economics, follow-up context, tool argument validation,
+disruption-driven replanning, agent termination, clean-environment setup.

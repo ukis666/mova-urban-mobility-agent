@@ -84,10 +84,6 @@ class City:
                 return road
         return None
 
-    def traffic_factor(self, road: Road) -> float:
-        snap = self.raw["traffic_snapshot"]
-        return float(snap["by_road_name"].get(road.name, snap["default"]))
-
     def validate(self) -> list[str]:
         """Return a list of validation problems (empty when the network is consistent)."""
         problems: list[str] = []
@@ -229,7 +225,7 @@ def map_payload(city: City) -> dict:
         "roads": [
             {
                 "id": r.id, "name": r.name, "class": r.road_class, "from": r.a, "to": r.b,
-                "length_m": r.length_m, "traffic_factor": city.traffic_factor(r), "bridge": r.bridge,
+                "length_m": r.length_m, "bridge": r.bridge,
             }
             for r in city.roads.values()
         ],

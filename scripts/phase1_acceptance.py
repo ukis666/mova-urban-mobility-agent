@@ -128,6 +128,31 @@ def check_s7(r):
             ("answer in Turkish", bool(turkish), r.reply[:100])]
 
 
+def check_p3_whatif(r):
+    calls = [e for e in r.trace if e["kind"] == "tool_call" and e["tool"] == "calculate_route_options"
+             and isinstance(e["result"], dict) and e["result"].get("ok")]
+    later = [e for e in calls if str(e["arguments"].get("departure_time", "")).startswith("18")]
+    checks = [("route computed with departure_time 18:xx", bool(later), f"args={[e['arguments'] for e in calls]}")]
+    if later:
+        res = later[-1]["result"]
+        car = next((o for o in res["options"] if o["route_id"].endswith(":car")), None)
+        checks.append(("result tagged as what-if revision", res["scenario"]["what_if"] and res["scenario"]["time"].startswith("18"),
+                       res["scenario"]["revision"]))
+        checks.append(("answer quotes the 18:00 car time", car is not None and str(car["total_time_min"]) in numbers_in(r.reply),
+                       f"car={car and car['total_time_min']}"))
+    return checks
+
+
+def check_p3_traffic(r):
+    res = [x for x in results_of(r, "get_traffic_conditions") if x.get("ok")]
+    checks = [("get_traffic_conditions called", bool(res), f"tools={tools_called(r)}")]
+    if res:
+        asd = next((x for x in res[-1]["roads"] if x["road"] == "ASD Avenue"), None)
+        checks.append(("answer reports ASD Avenue level", asd is not None and asd["traffic_level"] in r.reply.lower(),
+                       f"level={asd and asd['traffic_level']}"))
+    return checks
+
+
 SCENARIOS = [
     ("P1-S1", "multi-tool + intermediate-result evaluation",
      "Find a route from my home to the university. Compare the cheapest and fastest options.", check_s1),
@@ -137,6 +162,9 @@ SCENARIOS = [
     ("P1-S5", "single-tool", "What day and time is it in the simulation?", check_s5),
     ("P1-S6", "invalid constraint", "Find a route from home to the hospital with a budget of -5 credits.", check_s6),
     ("P1-S7", "Turkish request", "Evden üniversiteye en ucuz rota hangisi?", check_s7),
+    ("P3-S1", "what-if departure time (time-dependent traffic)",
+     "If I drive from home to the university at 18:00 instead, how long will it take?", check_p3_whatif),
+    ("P3-S2", "current traffic on a road", "How busy is ASD Avenue right now?", check_p3_traffic),
 ]
 
 
@@ -146,6 +174,9 @@ async def run(only: set[str] | None, seed: int | None, overrides: dict[str, str]
     if seed is not None:
         os.environ["MOVA_LLM_SEED"] = str(seed)
     os.environ.update(overrides)
+    # Fixed-seed Test Mode (seed 20261209, Monday 08:15) so runs are reproducible (D-017).
+    os.environ.setdefault("MOVA_SIM_MODE", "test")
+    os.environ.pop("MOVA_SIM_RESUME", None)
     settings = Settings()
     llm = OllamaChatClient(settings)
     health = await llm.health()

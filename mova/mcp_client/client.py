@@ -7,6 +7,7 @@ through `list_tools()` (runtime discovery) and `call_tool()` (tools/call request
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
 from contextlib import AsyncExitStack
@@ -23,6 +24,11 @@ class ToolSpec:
     name: str
     description: str
     input_schema: dict[str, Any]
+    meta: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def for_dashboard_only(self) -> bool:
+        return self.meta.get("audience") == "dashboard"
 
 
 @dataclass
@@ -41,7 +47,9 @@ def default_server_parameters() -> StdioServerParameters:
         command=sys.executable,
         args=["-m", "mova.mcp_server"],
         cwd=str(PROJECT_ROOT),
-        env={"PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"},
+        # MOVA_* settings (simulation mode, home location, ...) are passed through to the server.
+        env={"PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1",
+             **{k: v for k, v in os.environ.items() if k.startswith("MOVA_")}},
     )
 
 
@@ -90,7 +98,9 @@ class McpToolClient:
         specs = []
         for t in result.tools:
             schema = getattr(t, "input_schema", None) or getattr(t, "inputSchema", None) or {"type": "object", "properties": {}}
-            specs.append(ToolSpec(name=t.name, description=t.description or "", input_schema=dict(schema)))
+            meta = getattr(t, "meta", None) or getattr(t, "_meta", None) or {}
+            specs.append(ToolSpec(name=t.name, description=t.description or "", input_schema=dict(schema),
+                                  meta=dict(meta)))
         return specs
 
     async def call_tool(self, name: str, arguments: dict[str, Any] | None) -> ToolCallOutcome:

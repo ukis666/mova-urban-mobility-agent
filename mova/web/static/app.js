@@ -11,6 +11,9 @@ const state = {
   baseView: null,
   k: 1,
   turn: 0,
+  sim: null,
+  traffic: null,
+  trafficRevision: null,
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -49,25 +52,101 @@ async function api(path, options = {}) {
 
 // ---------------------------------------------------------------- header / health
 async function loadHeader() {
-  try {
-    const ctx = await api("/api/context");
-    $("#sim-time").textContent = `${ctx.day} ${ctx.time} (${ctx.day_type})`;
-    $("#sim-scenario").textContent = ctx.scenario_id;
-    $("#sim-seed").textContent = ctx.seed;
-  } catch (e) { $("#sim-time").textContent = "unavailable"; }
+  await refreshSim().catch(() => { $("#sim-time").textContent = "--:--"; $("#sim-period").textContent = "simulation unavailable"; });
   try {
     const h = await api("/api/health");
     const el = $("#health");
     el.classList.toggle("ok", !!h.ready);
     el.classList.toggle("bad", !h.ready);
     $("#health-text").textContent = h.ready
-      ? `${h.model} · Ollama ${h.ollama_version} · MCP ${h.mcp.tools.length} tools`
+      ? `${h.model} · Ollama ${h.ollama_version} · MCP ${h.mcp.tools.length} agent tools + ${(h.mcp.dashboard_tools || []).length} dashboard`
       : (h.error || "Not ready");
     el.title = h.ready ? `Thinking output hidden (mode: ${h.think_mode}). MCP server: ${h.mcp.server}` : (h.error || "");
   } catch (e) {
     $("#health").classList.add("bad");
     $("#health-text").textContent = "Backend unreachable";
   }
+}
+
+
+// ---------------------------------------------------------------- simulation clock (Phase 3)
+// The MCP server owns the clock and scenario; the dashboard only displays and controls it.
+function applySimStatus(st) {
+  state.sim = st;
+  $("#sim-day").textContent = `${st.day} (${st.day_type})`;
+  $("#sim-time").textContent = st.time;
+  $("#sim-period").textContent = st.period;
+  $("#sim-scenario").textContent = `${st.scenario_id} · ${st.mode}`;
+  $("#sim-seed").textContent = st.seed;
+  $("#sim-revision").textContent = st.revision;
+  $("#sim-play").textContent = st.running ? "❚❚ Pause" : "▶ Play";
+  $("#sim-speed").value = String(st.speed);
+  if (document.activeElement !== $("#sim-mode")) $("#sim-mode").value = st.mode;
+  if (st.revision !== state.trafficRevision) refreshTraffic();
+  updateStale();
+  scheduleSimPoll();
+}
+
+async function refreshSim() {
+  applySimStatus(await api("/api/context"));
+}
+
+let simTimer = null;
+function scheduleSimPoll() {
+  clearTimeout(simTimer);
+  simTimer = setTimeout(() => refreshSim().catch(() => {}), state.sim?.running ? 1000 : 5000);
+}
+
+async function refreshTraffic() {
+  try {
+    const t = await api("/api/traffic");
+    state.trafficRevision = t.scenario.revision;
+    state.traffic = t.factors;
+    paintTraffic();
+  } catch (e) { /* keep the previous colours */ }
+}
+
+function paintTraffic() {
+  if (!state.traffic) return;
+  document.querySelectorAll("#map line.road").forEach((ln) => {
+    const f = state.traffic[ln.dataset.id];
+    if (f == null) return;
+    ln.setAttribute("stroke", trafficColor(f));
+    ln.dataset.traffic = f;
+    const t = ln.querySelector("title");
+    if (t) t.textContent = t.textContent.replace(/traffic ×[\d.]+|traffic ×\?/, `traffic ×${f}`);
+  });
+}
+
+async function simAction(body) {
+  try {
+    applySimStatus(await api("/api/sim", { method: "POST", body: JSON.stringify(body) }));
+  } catch (e) {
+    addMessage("error", esc(`Simulation control: ${e.message}`));
+  }
+}
+
+function updateStale() {
+  const r = state.routes, el = $("#routes-stale");
+  if (!el) return;
+  const sc = r?.scenario, sim = state.sim;
+  if (!sc || !sim || sc.what_if) { el.hidden = true; return; }
+  // Stale when the scenario changed or the clock moved into another 15-minute traffic slot.
+  const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+  const slot = (day, t) => Math.floor((DAYS.indexOf(day) * 1440 + Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))) / 15);
+  el.hidden = sc.scenario_id === sim.scenario_id && slot(sc.day, sc.time) === slot(sim.day, sim.time);
+}
+
+function setSimControlsDisabled(disabled) {
+  document.querySelectorAll("#simbar button, #simbar select, #simbar input").forEach((el) => { el.disabled = disabled; });
+}
+
+function enableSimControls() {
+  $("#sim-play").addEventListener("click", () => simAction({ action: state.sim?.running ? "pause" : "play", speed: Number($("#sim-speed").value) }));
+  $("#sim-speed").addEventListener("change", () => simAction({ action: "set_speed", speed: Number($("#sim-speed").value) }));
+  document.querySelectorAll("[data-advance]").forEach((b) => b.addEventListener("click", () => simAction({ action: "advance", minutes: Number(b.dataset.advance) })));
+  $("#sim-set").addEventListener("click", () => simAction({ action: "set_time", day: $("#sim-day-select").value, time: $("#sim-time-input").value }));
+  $("#sim-new").addEventListener("click", () => simAction({ action: "new_scenario", mode: $("#sim-mode").value }));
 }
 
 // ---------------------------------------------------------------- map
@@ -170,6 +249,7 @@ async function loadCity() {
   state.city = city;
   state.nodes = Object.fromEntries(city.nodes.map((n) => [n.id, n]));
   drawMap();
+  paintTraffic();
   fitView();
   new ResizeObserver(() => { if (state.baseView) fitView(); }).observe($("#map"));
 }
@@ -210,8 +290,9 @@ function drawMap() {
   }
   for (const r of roads) {
     const a = N[r.from], b = N[r.to], w = ROAD_PX[r.class] || 3;
-    const ln = svgEl("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: "road", "data-traffic": r.traffic_factor, stroke: trafficColor(r.traffic_factor), "stroke-width": w, "vector-effect": "non-scaling-stroke" }, gRoads);
-    svgEl("title", {}, ln).textContent = `${r.name}${r.bridge ? " (bridge)" : ""} — ${r.class}, traffic ×${r.traffic_factor}, ${r.length_m} m`;
+    const f = state.traffic?.[r.id];
+    const ln = svgEl("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: "road", "data-id": r.id, stroke: f ? trafficColor(f) : "#ffffff", "stroke-width": w, "vector-effect": "non-scaling-stroke" }, gRoads);
+    svgEl("title", {}, ln).textContent = `${r.name}${r.bridge ? " (bridge)" : ""} — ${r.class}, traffic ×${f ?? "?"}, ${r.length_m} m`;
   }
   // transit lines
   const gBus = svgEl("g", { class: "layer-bus" }, svg);
@@ -357,7 +438,9 @@ function renderRoutes() {
   const tbody = $("#routes-table tbody");
   const r = state.routes;
   if (!r) { tbody.innerHTML = `<tr class="empty"><td colspan="8">No routes yet.</td></tr>`; return; }
-  $("#routes-sub").textContent = `${r.origin.name} → ${r.destination.name} · ${r.simulation_time} · values from the route engine via MCP`;
+  const sc = r.scenario || {};
+  $("#routes-sub").textContent = `${r.origin.name} → ${r.destination.name} · departs ${r.simulation_time}${sc.what_if ? " (what-if)" : ""} · revision ${sc.revision || "?"} · values from the route engine via MCP`;
+  updateStale();
   const s = r.summary;
   tbody.innerHTML = "";
   for (const o of r.options) {
@@ -422,9 +505,10 @@ async function send(text) {
   text = text.trim();
   if (!text) return;
   $("#send-btn").disabled = true;
+  setSimControlsDisabled(true);
   $("#input").value = "";
   addMessage("user", esc(text));
-  const pending = addMessage("assistant pending", "MOVA is working (local model)… <span class='elapsed'>0s</span>");
+  const pending = addMessage("assistant pending", `MOVA is working (local model)… <span class='elapsed'>0s</span>${state.sim?.running ? " · clock held for a consistent traffic state" : ""}`);
   const t0 = Date.now();
   const timer = setInterval(() => { pending.querySelector(".elapsed").textContent = `${Math.round((Date.now() - t0) / 1000)}s`; }, 1000);
   try {
@@ -446,6 +530,8 @@ async function send(text) {
   } finally {
     clearInterval(timer);
     $("#send-btn").disabled = false;
+    setSimControlsDisabled(false);
+    refreshSim().catch(() => {});
     $("#input").focus();
   }
 }
@@ -462,6 +548,7 @@ function init() {
     $("#messages").innerHTML = '<div class="msg assistant intro">New conversation started.</div>';
   });
   enableMapNavigation();
+  enableSimControls();
   loadHeader();
   loadCity().catch((e) => addMessage("error", esc(`Could not load the city map: ${e.message}`)));
 }

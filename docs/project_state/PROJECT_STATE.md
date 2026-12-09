@@ -1,6 +1,6 @@
 # Project State
 
-_Last updated: 2026-12-09 — Phase 0 PASS, Phase 1 PASS, LLM optimisation PASS, Phase 2 PASS. Waiting for user approval before Phase 3._
+_Last updated: 2026-12-09 — Phase 0 PASS, Phase 1 PASS, LLM optimisation PASS, Phase 2 PASS, Phase 3 PASS. Waiting for user approval before Phase 4._
 
 ## Environment (verified 2026-12-09)
 
@@ -27,10 +27,13 @@ _Last updated: 2026-12-09 — Phase 0 PASS, Phase 1 PASS, LLM optimisation PASS,
 | Repo skeleton, agent instructions, state files | root, `docs/` | PASS |
 | City "Northgate": 138 nodes, 170 road edges, 34 named roads, 32 POIs + configurable home, 12 districts, river + 5 bridges, bus B1–B5, metro M1/M2; generator + validation (planarity, reachability, bridges) | `scripts/build_city.py`, `mova/data/city.json`, `mova/domain/city.py` | PASS (Phase 2 tests) |
 | Interactive SVG map (areas, river, road classes, transit, POIs, declutter, zoom/pan/reset, layer toggles, route geometry) | `mova/web/static/` | PASS (browser check) |
-| Argument-grounding guard (invented constraints rejected) | `mova/agent/grounding.py` | PASS (unit + real model) |
+| Argument-grounding guard (invented constraints and what-if times rejected) | `mova/agent/grounding.py` | PASS (unit + real model) |
+| Simulation world: scenario (seed, random/demo/test), clock, snapshots + revisions, persistence | `mova/domain/world.py` | PASS (Phase 3 tests) |
+| Seeded time-dependent traffic profiles; time-dependent routing; what-if departures | `mova/domain/traffic_model.py`, `routing.py` | PASS (Phase 3 tests + real model) |
+| Dashboard clock bar (day/time, play/pause, speed, advance, set time, scenario modes, Generate New Scenario, scenario/seed/revision), live traffic colours, stale-route notice | `mova/web/` | PASS (browser check) |
 | Deterministic multimodal routing, constraints, comparison | `mova/domain/routing.py` | PASS (unit tests) |
 | Location resolver (EN/TR, ambiguity, not-found suggestions) | `mova/domain/locations.py` | PASS (unit tests) |
-| MCP server, 5 tools + 2 resources, structured errors | `mova/mcp_server/server.py` | PASS (protocol tests) |
+| MCP server, 5 agent tools + 1 dashboard-only tool + 3 resources, structured errors | `mova/mcp_server/server.py` | PASS (protocol tests) |
 | MCP client, stdio, runtime discovery | `mova/mcp_client/client.py` | PASS (protocol tests) |
 | Ollama adapter, thinking dropped + sanitiser | `mova/llm/` | PASS (unit + real model) |
 | Bounded agent loop, trace, guards | `mova/agent/` | PASS (mocked mechanics + real model) |
@@ -40,8 +43,21 @@ _Last updated: 2026-12-09 — Phase 0 PASS, Phase 1 PASS, LLM optimisation PASS,
 
 ## Latest test evidence
 
-- `pytest -q`: **50 passed** (domain, city graph, sanitiser, grounding guard, real MCP protocol,
-  mocked agent mechanics).
+- `pytest -q`: **90 passed** (adds 39 simulation tests: reproducibility, seed variation, profile
+  bands, clock, revisions, scenarios, persistence, time-dependent routing, compare consistency;
+  plus agent tests for the hidden dashboard tool, revision note and what-if grounding).
+- Phase 3 real-model regression (`qwen3:4b-instruct`, Test Mode seed 20261209, Monday 08:15)
+  `docs/test_results/phase3/acceptance_20261209_163338_phase3_clock.{json,md}`: **9/9 PASS**
+  (7 Phase 1 scenarios + P3-S1 what-if 18:00 + P3-S2 ASD Avenue traffic), 74.2 s total, max 23.0 s.
+- Dashboard (browser): set Saturday 15:00 → road colours and revision change; play at 900× →
+  clock advances 15 min/s; Demo scenario survives a page refresh; chat while running → clock held
+  during the turn, route tagged with its revision, clock resumes; stale notice after a 15-min
+  slot change; follow-up after +1 h recalculated at the new revision. Screenshot
+  `docs/test_results/phase3/dashboard_phase3_clock_demo_peak.jpg`.
+
+### Phase 2 evidence (historical)
+
+- `pytest -q` at Phase 2: 50 passed.
 - Phase 2 real-model acceptance (`qwen3:4b-instruct`, new city)
   `docs/test_results/phase2/acceptance_20261209_160908_phase2_city.{json,md}`: **7/7 PASS**,
   49.5 s total, max 15.7 s per request.

@@ -37,6 +37,16 @@ class ResetRequest(BaseModel):
     session_id: str
 
 
+class SimControlRequest(BaseModel):
+    action: str = Field(pattern="^(status|play|pause|set_speed|advance|set_time|new_scenario)$")
+    speed: int | None = None
+    minutes: int | None = None
+    day: str | None = None
+    time: str | None = Field(default=None, pattern=r"^\d{1,2}:\d{2}$")
+    mode: str | None = None
+    seed: int | None = None
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
@@ -49,6 +59,7 @@ async def lifespan(app: FastAPI):
     app.state.agent = MovaAgent(llm, mcp, max_steps=settings.max_steps)
     app.state.lock = asyncio.Lock()
     app.state.sessions: dict[str, list[dict]] = {}
+    app.state.session_revisions: dict[str, str] = {}  # world revision at each session's last turn
     health = await llm.health()
     app.state.warm_up_s = None
     warm_task = None
@@ -82,9 +93,11 @@ async def health():
     info = await app.state.llm.health()
     mcp: McpToolClient = app.state.mcp
     try:
-        tools = [t.name for t in await mcp.list_tools()]
+        specs = await mcp.list_tools()
+        tools = [t.name for t in specs if not t.for_dashboard_only]
+        dashboard_tools = [t.name for t in specs if t.for_dashboard_only]
         info["mcp"] = {"connected": True, "server": mcp.server_name, "protocol_version": mcp.protocol_version,
-                       "tools": tools}
+                       "tools": tools, "dashboard_tools": dashboard_tools}
     except Exception as exc:  # pragma: no cover - diagnostic path
         info["mcp"] = {"connected": False, "error": str(exc)}
     info["warm_up_s"] = app.state.warm_up_s
@@ -103,6 +116,28 @@ async def context():
     return await app.state.mcp.read_resource_json("mova://simulation/context")
 
 
+@app.get("/api/traffic")
+async def traffic():
+    return await app.state.mcp.read_resource_json("mova://traffic/current")
+
+
+async def _sim(action: str, **kwargs) -> dict:
+    args = {"action": action, **{k: v for k, v in kwargs.items() if v is not None}}
+    outcome = await app.state.mcp.call_tool("control_simulation", args)
+    if not outcome.ok:
+        err = (outcome.data or {}).get("error", {}) if isinstance(outcome.data, dict) else {}
+        raise HTTPException(status_code=400, detail=err.get("message", "Simulation control failed."))
+    return outcome.data
+
+
+@app.post("/api/sim")
+async def sim_control(req: SimControlRequest):
+    """Dashboard clock/scenario controls, executed by the MCP server (the single world authority)."""
+    if app.state.lock.locked() and req.action != "status":
+        raise HTTPException(status_code=409, detail="Clock controls are locked while MOVA is planning a request.")
+    return await _sim(**req.model_dump())
+
+
 @app.post("/api/chat")
 async def chat(req: ChatRequest):
     session_id = req.session_id or uuid.uuid4().hex
@@ -111,14 +146,35 @@ async def chat(req: ChatRequest):
     if app.state.lock.locked():
         raise HTTPException(status_code=429, detail="MOVA is still answering the previous message. Please wait.")
     async with app.state.lock:
-        result = await app.state.agent.run(req.message.strip(), history)
+        # Hold the clock during the turn so every tool call of one request sees the same world
+        # state (one revision); resume afterwards (D-017).
+        status = await _sim("status")
+        held = bool(status.get("running"))
+        if held:
+            await _sim("pause")
+        # If the world changed since this conversation's previous turn, tell the model that earlier
+        # numbers in the history are outdated (prevents answering from stale history).
+        note = None
+        last_rev = app.state.session_revisions.get(session_id)
+        if history and last_rev and last_rev != status["revision"]:
+            note = (f"[MOVA system note] The simulation state has changed since the earlier messages: it is now "
+                    f"{status['day']} {status['time']} ({status['period']}), scenario {status['scenario_id']}. "
+                    "Route and traffic numbers given earlier in this conversation are outdated; call the tools "
+                    "again for any route or traffic question.")
+        app.state.session_revisions[session_id] = status["revision"]
+        try:
+            result = await app.state.agent.run(req.message.strip(), history, context_note=note)
+        finally:
+            if held:
+                await _sim("play")
     # Only user text and final answers are kept as conversation memory (never reasoning).
     history += [{"role": "user", "content": req.message.strip()}, {"role": "assistant", "content": result.reply}]
     del history[:-MAX_HISTORY_MESSAGES]
-    return {"session_id": session_id, **result.to_dict()}
+    return {"session_id": session_id, "clock_held": held, "revision_note": note is not None, **result.to_dict()}
 
 
 @app.post("/api/reset")
 async def reset(req: ResetRequest):
     app.state.sessions.pop(req.session_id, None)
+    app.state.session_revisions.pop(req.session_id, None)
     return {"ok": True}

@@ -88,7 +88,15 @@ tool returns `ok: false`.
   segment continuity and that no two road edges cross without a shared node.
 - Home is configurable: `simulation.home_location_id` in the data, overridable with
   `MOVA_HOME_LOCATION` (e.g. `loc_hillcrest_residences`); it becomes location `loc_home`.
-- Traffic is still one fixed snapshot (labelled as such); Phase 3 adds the seeded clock model.
+- Simulation world (D-017): the MCP server owns the scenario (seed, mode random/demo/test) and the
+  clock (day, time, play/pause, speed). Each calculation uses one immutable snapshot whose
+  `revision` (`<scenario>/<Day>-<HHMM>`) is attached to every route and traffic result.
+  Dashboard clock controls call the dashboard-only MCP tool `control_simulation`, which the agent
+  never offers to the LLM; live road colours come from the resource `mova://traffic/current`.
+- Traffic (D-018): road baseline × (1 + active day/time profile increases) or bounded seeded
+  variation, hash-based (no global RNG), so the same seed, time and configuration always give the
+  same factors. Routing evaluates each road at the time it is entered; metro and walking are
+  unaffected.
 - The dashboard map is SVG rendered from the MCP resource `mova://city/map` (roads, transit
   paths, river/park/water areas, district labels). Strokes and labels keep a constant screen size;
   labels are decluttered by priority; zoom/pan/reset and layer toggles are client-side only.
@@ -100,7 +108,8 @@ tool returns `ok: false`.
 mova/
   config.py              settings from environment variables
   data/                  synthetic city data
-  domain/                deterministic engines (city, locations, traffic, routing, simulation)
+  domain/                deterministic engines (city, locations, routing, traffic model,
+                         world = scenario/clock/snapshots, simulation context)
   mcp_server/            student MCP server (python -m mova.mcp_server)
   mcp_client/            MCP client wrapper (stdio)
   llm/                   Ollama adapter + thinking sanitiser

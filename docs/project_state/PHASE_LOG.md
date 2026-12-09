@@ -49,3 +49,14 @@ Append-only, newest last.
   layer toggles, coloured route legs, A/B pins).
 - Tests: 50 passed (11 new city-graph tests); real-model acceptance 7/7 (49.5 s); browser check.
 - Shared spec updated: brief §13 (agreed requirements addendum for Phases 3–6).
+
+## 2026-12-09 — Phase 3: simulation clock and seeded traffic — PASS
+- Simulation world owned by the MCP server: scenario (seed; random/demo/test), clock
+  (play/pause/speed/advance/set time), immutable snapshots with revisions, persisted state (D-017).
+- Seeded time-dependent traffic profiles (weekday peaks, lunchtime, weekend shopping, match day,
+  night), ASD Avenue +40–60 % on weekday mornings; time-dependent routing; what-if departures;
+  compare reuses cached values per revision (D-018).
+- Dashboard clock bar, live traffic colours, stale-route notice; clock held during chat turns;
+  revision-change note for follow-ups.
+- Tests: 90 passed; real-model regression 9/9 (74.2 s); browser check.
+

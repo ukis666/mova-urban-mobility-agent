@@ -153,10 +153,33 @@ LINES = [
      "stops": ["westgate_station", "market_station", "central_station", "harbor_station", "pier_station"]},
 ]
 
-TRAFFIC_SNAPSHOT = {  # Phase 1/2 static multipliers; Phase 3 replaces this with the seeded clock model
-    "ASD Avenue": 1.6, "Harbor Boulevard": 1.3, "Old Bridge Road": 1.35, "River Avenue": 1.25,
-    "Westgate Avenue": 1.25, "Maple Avenue": 1.2, "Northern Boulevard": 1.15, "Eastfield Road": 1.15,
-    "Market Street": 1.1, "Library Street": 1.1, "Garden Road": 1.05,
+# Time-dependent traffic model (Phase 3). All rules are fictional simulation settings.
+# factor(road, day, time) = baseline(road) x (1 + sum of active rule increases), where each rule's
+# increase is drawn once per scenario seed inside its band and varies slightly (bounded, seeded)
+# per 15-minute slot without leaving the band. Outside rule windows a bounded seeded variation of
+# at most +/-4 % applies. Night hours reduce traffic; the factor never drops below 1.0 (free flow).
+TRAFFIC_MODEL = {
+    "baseline_by_class": {"avenue": 1.10, "street": 1.06, "side": 1.02, "connector": 1.0},
+    "baseline_by_road": {"ASD Avenue": 1.15, "Harbor Boulevard": 1.12, "Old Bridge Road": 1.12},
+    "free_variation": 0.04,
+    "slot_minutes": 15,
+    "ramp_minutes": 30,
+    "night": {"from": "22:00", "to": "06:00", "factor": 0.93},
+    "rules": [
+        # weekday morning peak (inbound commuter corridors)
+        {"name": "weekday morning peak", "days": "weekday", "from": "08:00", "to": "10:00", "increase": [0.40, 0.60], "roads": ["ASD Avenue"]},
+        {"name": "weekday morning peak", "days": "weekday", "from": "07:30", "to": "09:30", "increase": [0.25, 0.40], "roads": ["Maple Avenue", "Old Bridge Road", "Westgate Avenue"]},
+        {"name": "weekday morning peak", "days": "weekday", "from": "07:45", "to": "09:30", "increase": [0.15, 0.30], "roads": ["River Avenue", "Harbor Boulevard", "Eastfield Road", "West Bridge Road"]},
+        # weekday lunchtime in the centre
+        {"name": "weekday lunchtime", "days": "weekday", "from": "12:00", "to": "14:00", "increase": [0.10, 0.20], "roads": ["Market Street", "Library Street", "Cathedral Lane", "Guild Street"]},
+        # weekday evening peak (central and outbound roads)
+        {"name": "weekday evening peak", "days": "weekday", "from": "16:30", "to": "19:00", "increase": [0.30, 0.50], "roads": ["Harbor Boulevard", "Library Street", "Market Street", "Old Bridge Road"]},
+        {"name": "weekday evening peak", "days": "weekday", "from": "16:45", "to": "18:45", "increase": [0.20, 0.35], "roads": ["ASD Avenue", "River Avenue", "Westgate Avenue", "Maple Avenue", "Northern Boulevard"]},
+        # weekend shopping and leisure
+        {"name": "weekend shopping", "days": "weekend", "from": "11:00", "to": "19:00", "increase": [0.25, 0.45], "roads": ["Harbor Boulevard", "Pier Road", "Dock Street", "Tech Way"]},
+        {"name": "weekend leisure", "days": "weekend", "from": "10:00", "to": "18:00", "increase": [0.10, 0.25], "roads": ["River Avenue", "South Shore Road"]},
+        {"name": "Saturday match day", "days": ["Saturday"], "from": "14:00", "to": "18:00", "increase": [0.40, 0.70], "roads": ["Stadium Road", "Maple Avenue"]},
+    ],
 }
 
 PARKING_BY_KIND = {"university": 5.0, "city_centre": 6.0, "hospital": 4.0, "shopping_centre": 0.0,
@@ -407,12 +430,10 @@ def build() -> dict:
             "generator": "scripts/build_city.py",
         },
         "simulation": {
-            "scenario_id": "phase2-static",
-            "seed": 452,
-            "day": "Monday",
-            "day_type": "weekday",
-            "time": "08:15",
-            "traffic_model": "Static traffic snapshot (time-dependent seeded traffic arrives in Phase 3)",
+            "start_day": "Monday",
+            "start_time": "08:15",
+            "presets": {"demo": {"seed": 452, "day": "Monday", "time": "08:15"},
+                        "test": {"seed": 20261209, "day": "Monday", "time": "08:15"}},
             "home_location_id": f"loc_{HOME_DEFAULT}",
             "home_candidates": [f"loc_{h}" for h in HOME_CANDIDATES],
         },
@@ -420,8 +441,7 @@ def build() -> dict:
         "roads": out_roads,
         "speeds_m_per_min": {"walk": 80, "car": {"avenue": 700, "street": 500, "side": 400, "connector": 300},
                              "bus_factor_of_car": 0.75, "metro": 650},
-        "traffic_snapshot": {"_comment": "Travel-time multipliers for road vehicles (car, bus). 1.0 = free flow. Fictional.",
-                             "default": 1.05, "by_road_name": TRAFFIC_SNAPSHOT},
+        "traffic_model": TRAFFIC_MODEL,
         "transit_lines": out_lines,
         "car": {"fuel_credits_per_km": 0.3, "parking_credits": parking},
         "locations": locations,

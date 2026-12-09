@@ -14,7 +14,11 @@ from __future__ import annotations
 import re
 from typing import Any, Iterable
 
-CONSTRAINT_KEYS = ("max_fare_credits", "max_walking_m", "max_transfers", "arrive_by", "avoid_modes")
+CONSTRAINT_KEYS = ("max_fare_credits", "max_walking_m", "max_transfers", "arrive_by", "avoid_modes",
+                   "departure_time", "departure_day")
+_DAY_WORDS = {"monday": r"monday|pazartesi", "tuesday": r"tuesday|salı", "wednesday": r"wednesday|çarşamba",
+              "thursday": r"thursday|perşembe", "friday": r"friday|cuma", "saturday": r"saturday|cumartesi",
+              "sunday": r"sunday|pazar|weekend|hafta sonu"}
 
 _WORD_NUMBERS = {"zero": 0, "no": 0, "one": 1, "single": 1, "two": 2, "three": 3, "four": 4, "five": 5,
                  "sıfır": 0, "bir": 1, "iki": 2, "üç": 3, "dört": 4, "beş": 5}
@@ -55,7 +59,9 @@ def ungrounded_constraints(args: dict[str, Any], user_texts: Iterable[str]) -> l
                 ok = v in nums or (v == 0 and bool(_ZERO_TRANSFER.search(text)))
             except (TypeError, ValueError):
                 ok = True
-        elif key == "arrive_by":
+        elif key == "departure_day":
+            ok = bool(re.search(_DAY_WORDS.get(str(value).strip().lower(), re.escape(str(value))), text, re.I))
+        elif key in ("arrive_by", "departure_time"):
             m = re.match(r"^\s*(\d{1,2})(?::(\d{2}))?", str(value))
             if m:
                 h = int(m.group(1))
